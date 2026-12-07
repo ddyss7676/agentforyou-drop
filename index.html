@@ -162,6 +162,21 @@
   .pack .hp{font-size:20px;font-weight:900}
   .pack .earn{font-size:12px;color:#15803d;font-weight:700;margin-top:2px}
   .pack .btn{margin-top:10px;padding:10px;font-size:14px}
+  .mine-free{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+  .mine-free .chip{display:inline-flex;align-items:center;gap:5px}
+  .mine-free .chip svg{width:14px;height:14px;flex:none}
+  .mine-free .showin{font-size:13px;font-weight:700}
+  .mine-rows{margin-top:14px;display:flex;flex-direction:column;gap:10px}
+  .mine-rows + .bar{margin-top:12px}
+  .mine-note{text-align:center;margin-top:8px;font-size:12px}
+  .buy-title{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:800;margin-bottom:12px}
+  .buy-title svg{width:20px;height:20px;color:#fbbf24;flex:none}
+  .pack{display:flex;flex-direction:column;gap:6px}
+  .pack .bonus{align-self:center;font-size:11px;font-weight:800;color:#fff;background:linear-gradient(90deg,#f59e0b,#f97316);border-radius:999px;padding:2px 9px;letter-spacing:.03em}
+  .pack .meta{font-size:11px;font-weight:600}
+  .pack .btn{margin-top:auto}
+  .pack.wide{grid-column:1/-1}
+  .buy-note{text-align:center;margin-top:12px;font-size:12px;line-height:1.6}
   body{max-width:480px;margin:0 auto}
   .view.on{animation:rise .35s ease both}
   .card{border-radius:24px;padding:18px}
@@ -408,25 +423,27 @@
     <div class="card">
       <div class="bal-label"><span class="bal-ico"><img src="yagent-logo.png" alt=""></span> Mining</div>
       <div class="bal-num"><span id="m-hash">1</span> <small>GH/s</small></div>
-      <span class="chip">🎁 Free 1 GH/s for new users</span><span class="showin" id="m-daily">50,000 YAGENT/day</span>
+      <div class="mine-free"><span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg>Free 1 GH/s for new users</span><span class="showin" id="m-daily">50,000 YAGENT/day</span></div>
       <div id="ton-connect" style="margin-top:12px"></div>
       <div class="muted" id="ton-wallet">GRAM wallet: not connected</div>
-      <div class="row" style="margin-top:14px"><span class="k">Mined (uncollected)</span><span class="profit-num" id="m-acc">0.00 YAGENT</span></div>
-      <div class="row" style="margin-top:12px"><span class="k">Global mining progress</span><span class="v" id="m-prog-txt">0%</span></div>
+      <div class="mine-rows">
+        <div class="row"><span class="k">Mined (uncollected)</span><span class="profit-num" id="m-acc">0.00 YAGENT</span></div>
+        <div class="row"><span class="k">Global mining progress</span><span class="v" id="m-prog-txt">0%</span></div>
+      </div>
       <div class="bar"><i id="m-prog-bar" style="width:0%"></i></div>
-      <div class="muted">Global mining across all users · max 100B YAGENT</div>
+      <div class="muted mine-note">Global mining across all users · max 100B YAGENT</div>
       <button class="btn" onclick="mineCollect()">Collect mined YAGENT</button>
     </div>
     <div class="card">
-      <div style="font-size:18px;font-weight:800;margin-bottom:12px">⚡ Buy Hash Power</div>
+      <div class="buy-title"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg>Buy Hash Power</div>
       <div class="packs">
-        <div class="pack"><div class="hp">10 GH/s</div><div class="earn">+100,000 YAGENT/day · 7 days</div><button class="btn" onclick="buyHash(10)">Buy · 0.5 GRAM</button></div>
-        <div class="pack"><div class="hp">50 GH/s</div><div class="earn">+550,000 YAGENT/day · 7 days</div><button class="btn" onclick="buyHash(50)">Buy · 2.5 GRAM</button></div>
-        <div class="pack"><div class="hp">100 GH/s +50% bonus</div><div class="earn">= 150 GH/s · +1,200,000 YAGENT/day · 15 days</div><button class="btn" onclick="buyHash(100)">Buy · 5 GRAM</button></div>
-        <div class="pack"><div class="hp">500 GH/s +50% bonus</div><div class="earn">= 750 GH/s · +7,000,000 YAGENT/day · 15 days</div><button class="btn" onclick="buyHash(500)">Buy · 25 GRAM</button></div>
-        <div class="pack" style="grid-column:1/-1"><div class="hp">1000 GH/s +50% bonus</div><div class="earn">= 1500 GH/s · +15,000,000 YAGENT/day · 30 days</div><button class="btn" onclick="buyHash(1000)">Buy · 50 GRAM</button></div>
+        <div class="pack"><div class="hp">10 GH/s</div><div class="earn">+100,000 YAGENT/day</div><div class="muted meta">Active 7 days</div><button class="btn" onclick="buyHash(10)">Buy · 0.5 GRAM</button></div>
+        <div class="pack"><div class="hp">50 GH/s</div><div class="earn">+550,000 YAGENT/day</div><div class="muted meta">Active 7 days</div><button class="btn" onclick="buyHash(50)">Buy · 2.5 GRAM</button></div>
+        <div class="pack"><div class="hp">100 GH/s</div><span class="bonus">+50% BONUS</span><div class="earn">+1,200,000 YAGENT/day</div><div class="muted meta">150 GH/s effective · Active 15 days</div><button class="btn" onclick="buyHash(100)">Buy · 5 GRAM</button></div>
+        <div class="pack"><div class="hp">500 GH/s</div><span class="bonus">+50% BONUS</span><div class="earn">+7,000,000 YAGENT/day</div><div class="muted meta">750 GH/s effective · Active 15 days</div><button class="btn" onclick="buyHash(500)">Buy · 25 GRAM</button></div>
+        <div class="pack wide"><div class="hp">1000 GH/s</div><span class="bonus">+50% BONUS</span><div class="earn">+15,000,000 YAGENT/day</div><div class="muted meta">1500 GH/s effective · Active 30 days</div><button class="btn" onclick="buyHash(1000)">Buy · 50 GRAM</button></div>
       </div>
-      <div class="muted">Price: 0.05 GRAM per GH/s. Buy 5 GRAM or more and get +50% bonus hash power. Earnings run automatically, collect anytime.</div>
+      <div class="muted buy-note">Price: 0.05 GRAM per GH/s · Buy 5 GRAM or more and get +50% bonus hash power.<br>Earnings run automatically, collect anytime.</div>
     </div>
   </section>
   <section class="view" id="v-nfts">

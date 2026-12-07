@@ -141,6 +141,17 @@
   .tap-logo{width:150px;height:150px;border-radius:50%;border:4px solid #eab308;background:radial-gradient(circle at 35% 30%,#fef08a,#facc15);padding:10px;box-shadow:0 12px 30px #00000044,inset 0 -8px 18px #a1620733;transition:transform .08s;cursor:pointer}
   .tap-logo:active{transform:scale(.92)}
   .tap-logo img{width:100%;height:100%;object-fit:contain;pointer-events:none}
+  .tap-title{display:flex;align-items:center;justify-content:center;gap:8px;font-size:19px;font-weight:800;letter-spacing:.01em}
+  .tap-title svg{width:22px;height:22px;color:#fbbf24;flex:none}
+  .tap-sub{text-align:center;margin-top:5px;font-size:13px;line-height:1.5}
+  .tap-logo{position:relative;animation:tappulse 2.2s ease-out infinite}
+  @keyframes tappulse{0%{box-shadow:0 0 0 0 #f59e0b59,0 12px 30px #7c3aed55}70%{box-shadow:0 0 0 18px #f59e0b00,0 12px 30px #7c3aed55}100%{box-shadow:0 0 0 0 #f59e0b00,0 12px 30px #7c3aed55}}
+  .tap-badge{position:absolute;right:0;bottom:4px;width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#fbbf24,#f97316);border:2px solid #fff;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px #00000066;pointer-events:none}
+  .tap-badge svg{width:19px;height:19px;color:#fff}
+  .tap-rate{display:flex;align-items:center;justify-content:center;gap:6px;margin:2px 0 12px;font-size:13px;font-weight:800;color:#fde68a;letter-spacing:.02em}
+  .tap-rate svg{width:16px;height:16px;color:#fbbf24;flex:none}
+  .tap-reset{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:8px;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+  .tap-reset svg{width:15px;height:15px;flex:none;opacity:.85}
   .tap-float{position:absolute;left:50%;top:6px;transform:translateX(-50%);font-size:24px;font-weight:900;color:#ea580c;text-shadow:0 2px 6px #ffffffaa;animation:floatup .8s ease forwards;pointer-events:none}
   @keyframes floatup{from{opacity:1;transform:translate(-50%,0)}to{opacity:0;transform:translate(-50%,-56px)}}
   .packs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -303,12 +314,13 @@
       <button class="tile" onclick="soon()"><span class="ic-dep"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 21h14"/></svg></span>Deposit</button>
     </div>
     <div class="card rise d3">
-      <div style="font-size:19px;font-weight:800;text-align:center">👆 Tap &amp; Earn</div>
-      <div class="muted" style="text-align:center">Tap the YAGENT logo to earn 1 YAGENT per tap · Resets every 24 hours</div>
-      <div class="tap-wrap"><button class="tap-logo" id="tapbtn"><img src="yagent-logo.png" alt="YAGENT"></button></div>
+      <div class="tap-title"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg>Tap &amp; Earn</div>
+      <div class="muted tap-sub">Tap the YAGENT coin to earn 1 YAGENT per tap · Resets every 24 hours</div>
+      <div class="tap-wrap"><button class="tap-logo" id="tapbtn"><img src="yagent-logo.png" alt="YAGENT"><span class="tap-badge"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg></span></button></div>
+      <div class="tap-rate"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#f59e0b"/><text x="12" y="16.5" text-anchor="middle" font-size="13" font-weight="900" fill="#fff">Y</text></svg>1 tap = 1 YAGENT</div>
       <div class="row"><span class="k">Tap earnings</span><span class="v" id="tapcount">0 / 10,000 YAGENT</span></div>
       <div class="bar"><i id="tapbar" style="width:0%"></i></div>
-      <div class="muted" id="tapreset" style="text-align:center;margin-top:6px">Resets in 00:00:00</div>
+      <div class="muted tap-reset"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span id="tapreset">Resets in 00:00:00</span></div>
     </div>
     <div class="card rise d4">
       <div class="air-title"><img class="logo-ico" src="yagent-logo.png" alt="">YAGENT Genesis Airdrop</div>

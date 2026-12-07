@@ -1,0 +1,954 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AgentForYou Drop</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tonconnect/ui@2/dist/tonconnect-ui.min.js"></script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  body{font-family:-apple-system,"Segoe UI",Roboto,sans-serif;color:#f9fafb;min-height:100vh;padding:16px 16px 100px;background:#160a33;overflow-x:hidden}
+  .bg{position:fixed;inset:0;z-index:-1;background:radial-gradient(640px 420px at 85% -5%,#7c3aed55,transparent 60%),radial-gradient(560px 420px at -10% 30%,#4c1d9555,transparent 60%),radial-gradient(500px 360px at 50% 110%,#6d28d944,transparent 60%),linear-gradient(180deg,#2a145e,#1b0f3f 45%,#12082e)}
+  .orb{position:fixed;border-radius:50%;filter:blur(40px);opacity:.55;z-index:-1;animation:float 9s ease-in-out infinite}
+  .orb.a{width:180px;height:180px;background:#fff3b0;top:-40px;right:-30px}
+  .orb.b{width:140px;height:140px;background:#fb8500;bottom:120px;left:-50px;animation-delay:-4s}
+  @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-18px)}}
+  @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+  .rise{animation:rise .5s ease both}.d1{animation-delay:.05s}.d2{animation-delay:.12s}.d3{animation-delay:.19s}.d4{animation-delay:.26s}.d5{animation-delay:.33s}
+  .head{display:flex;align-items:center;gap:12px;margin:6px 2px 18px}
+  .avatar{width:58px;height:58px;border-radius:18px;background:#fff7cc;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;overflow:hidden;flex:none;border:2px solid #f59e0b;box-shadow:0 0 18px #f59e0b66;color:#92400e}
+  .avatar img{width:100%;height:100%;object-fit:cover}
+  .welcome{color:#fbbf24;font-size:14px}
+  .uname{font-size:25px;font-weight:800;line-height:1.1}
+  .badges{display:flex;gap:8px;margin-top:6px}
+  .badge{font-size:12px;padding:4px 12px;border-radius:999px;border:1px solid #d97706;color:#92400e;background:#ffffff88}
+  .badge.on{border-color:#16a34a;color:#15803d;background:#dcfce788}
+  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#16a34a;margin-right:5px;animation:pulse 1.6s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+  .bell{margin-left:auto;width:48px;height:48px;border-radius:14px;border:1px solid #f59e0b;background:#ffffffcc;display:flex;align-items:center;justify-content:center;font-size:20px}
+  .toggle{display:flex;background:linear-gradient(180deg,#fde047,#facc15);border:1px solid #eab308;border-radius:999px;padding:6px;margin:0 auto 18px;max-width:340px;backdrop-filter:blur(8px)}
+  .toggle button{flex:1;border:0;background:transparent;color:#92400e;font-weight:700;font-size:15px;padding:10px;border-radius:999px}
+  .toggle button.act{background:linear-gradient(90deg,#f59e0b,#f97316);color:#fff;box-shadow:0 4px 14px #f9731655}
+  .card{background:linear-gradient(160deg,#ffffffe6,#fff7cce6);color:#1f2937;border:1px solid #f59e0b55;border-radius:26px;padding:20px;margin-bottom:14px;backdrop-filter:blur(10px);box-shadow:0 10px 30px #00000066}
+  .bal-card{background:linear-gradient(135deg,#3b2a00,#7c4a03 45%,#b45309);color:#fff;position:relative;overflow:hidden;border:none;box-shadow:0 16px 34px #92400e66}
+  .bal-card::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,#ffffff38 45%,transparent 60%);transform:translateX(-130%);animation:balshine 3.6s ease-in-out infinite;pointer-events:none}
+  @keyframes balshine{0%,55%{transform:translateX(-130%)}85%,100%{transform:translateX(130%)}}
+  .bal-card .coin{position:absolute;right:14px;top:14px;width:46px;height:46px;animation:coinfloat 3s ease-in-out infinite;filter:drop-shadow(0 6px 10px #00000066)}
+  .bal-card .coin img{width:100%;height:100%;object-fit:contain}
+  @keyframes coinfloat{0%,100%{transform:translateY(0) rotate(-5deg)}50%{transform:translateY(-9px) rotate(5deg)}}
+  .bal-label{color:#92400e;font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;display:flex;align-items:center;gap:8px}
+  .bal-card .bal-label{color:#fde68a}
+  .bal-ico{width:32px;height:32px;border-radius:10px;border:1px solid #fbbf24;display:flex;align-items:center;justify-content:center;font-size:15px;background:#fff}
+  .bal-card .bal-ico{background:#ffffff22}
+  .bal-ico img{width:26px;height:26px;object-fit:contain}
+  .bal-num{font-size:clamp(28px,8vw,40px);font-weight:900;margin:8px 0 4px;letter-spacing:-.5px;white-space:nowrap;background:linear-gradient(90deg,#3f2d00,#b45309);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none}
+  .bal-num small{font-size:15px;color:#b45309;font-weight:800;-webkit-text-fill-color:#b45309}
+  .bal-card .bal-num{background:linear-gradient(90deg,#fff,#fcd34d);-webkit-background-clip:text;background-clip:text}
+  .bal-card .bal-num small{color:#fcd34d;-webkit-text-fill-color:#fcd34d}
+  .bal-card .chip{background:#ffffff26;color:#fff;border:1px solid #ffffff4d}
+  .bal-card .showin{color:#fde68a}
+  .chip{display:inline-block;border:1px solid #16a34a;color:#15803d;border-radius:999px;padding:6px 14px;font-size:13px;font-weight:700;margin-top:10px;background:#dcfce7aa}
+  .showin{display:inline-block;border:1px solid #f59e0b;color:#92400e;border-radius:999px;padding:6px 14px;font-size:13px;margin-left:8px;background:#fff}
+  .coin{float:right;width:84px;height:84px;animation:float 5s ease-in-out infinite}
+  .coin img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 8px 16px #b4530966)}
+  .logo-ico{width:26px;height:26px;vertical-align:-6px;margin-right:6px}
+  @keyframes shine{0%{transform:translateX(-120%)}60%,100%{transform:translateX(120%)}}
+  .tiles{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:14px}
+  .tile{background:linear-gradient(180deg,#fde047,#facc15);border:1px solid #eab308;border-radius:22px;padding:18px 6px;text-align:center;font-weight:700;font-size:15px;color:#3f2d00;transition:transform .15s;box-shadow:0 8px 20px #00000033}
+  .tile:active{transform:scale(.95)}
+  .tile span{display:flex;align-items:center;justify-content:center;width:52px;height:52px;margin:0 auto 8px;border-radius:18px;background:linear-gradient(135deg,#f59e0b,#f97316);font-size:21px;color:#fff;box-shadow:0 8px 18px #f9731655;position:relative;overflow:hidden}
+  .tile span.ic-send{background:linear-gradient(135deg,#fbbf24,#f97316)}
+  .tile span.ic-swap{background:linear-gradient(135deg,#8b5cf6,#3b82f6);box-shadow:0 8px 18px #6366f155}
+  .tile span.ic-dep{background:linear-gradient(135deg,#10b981,#14b8a6);box-shadow:0 8px 18px #10b98155}
+  .tile span svg{width:25px;height:25px;position:relative;z-index:1}
+  .tile span::after{content:"";position:absolute;inset:0;background:linear-gradient(120deg,transparent 30%,#ffffff55 50%,transparent 70%);transform:translateX(-120%);animation:shine 3.5s infinite}
+  @keyframes shine{0%{transform:translateX(-120%)}40%,100%{transform:translateX(120%)}}
+  .soon{font-size:11px;border:1px solid #d97706;color:#92400e;border-radius:999px;padding:3px 10px;vertical-align:middle;margin-left:8px;background:#f59e0b22}
+  .muted{color:#7c5a00;font-size:14px;margin-top:6px}
+  .air-title{text-align:center;font-size:25px;font-weight:900;background:linear-gradient(90deg,#ea580c,#f59e0b,#b45309);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .air-sub{text-align:center;color:#92400e;font-size:13px;margin:6px 0 16px}
+  .air-box{background:#fffbeb;border:1px solid #fde68a;border-radius:18px;padding:16px}
+  .row{display:flex;justify-content:space-between;align-items:baseline}
+  .row .k{color:#92400e;font-size:13px}
+  .row .v{font-size:20px;font-weight:800}
+  .row .v.pink{color:#ea580c}
+  .bar{height:11px;border-radius:999px;background:#fde68a;margin:12px 0 8px;overflow:hidden}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,#f59e0b,#f97316);border-radius:999px;position:relative;transition:width .8s ease}
+  .bar i:after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 40%,#ffffff66 50%,transparent 60%);animation:shine 2.4s infinite}
+  .btn{display:block;width:100%;border:0;border-radius:16px;padding:15px;font-size:16px;font-weight:800;background:linear-gradient(90deg,#fde047,#facc15);color:#713f12;margin-top:14px;box-shadow:0 8px 22px #00000033;transition:transform .15s}
+  .btn:active{transform:scale(.98)}
+  .btn.ghost{background:#fff;border:1px solid #f59e0b;color:#92400e;box-shadow:none}
+  .btn:disabled{opacity:.45}
+  .btn.pulse{animation:btnpulse 2s infinite}
+  @keyframes btnpulse{0%,100%{box-shadow:0 8px 22px #f9731655}50%{box-shadow:0 8px 34px #f9731688}}
+  .asset{display:flex;justify-content:space-between;align-items:center;padding:13px 4px;border-bottom:1px solid #fde68a;font-size:16px}
+  .asset:last-child{border-bottom:0}
+  .a-ico{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;font-weight:900;font-size:14px;margin-right:10px;color:#3f2d00}
+  .a-ico img{width:100%;height:100%;object-fit:contain}
+  .nav{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));background:linear-gradient(180deg,#fde047,#facc15);border:1px solid #eab308;border-radius:24px;display:grid;grid-template-columns:repeat(5,1fr);padding:8px 6px;backdrop-filter:blur(12px);box-shadow:0 12px 30px #00000066}
+  .nav button{background:transparent;border:0;color:#92400e;font-size:12px;font-weight:700;padding:8px 2px;border-radius:16px}
+  .nav button span{display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin:0 auto 3px;border-radius:15px;background:#fef3c7;color:#92400e;transition:all .2s}
+  .nav button span svg{width:23px;height:23px}
+  .nav button.act{background:transparent;color:#92400e}
+  .nav button.act span{background:linear-gradient(135deg,#f59e0b,#f97316);color:#fff;box-shadow:0 8px 18px #f9731655;transform:translateY(-3px) scale(1.05)}
+  .view{display:none}.view.on{display:block}
+  .toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:#3f2d00;border:1px solid #f59e0b;color:#fff7cc;padding:10px 18px;border-radius:999px;font-size:14px;display:none;z-index:9;box-shadow:0 10px 24px #00000066;text-align:center;max-width:88vw}
+  .success-pop{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:80;background:#00000055}
+  .success-pop.open{display:flex}
+  .sp-card{position:relative;background:linear-gradient(160deg,#fffbeb,#fef3c7);border:2px solid #f59e0b;border-radius:26px;padding:26px 30px;text-align:center;box-shadow:0 24px 50px #00000044;animation:sppop .35s cubic-bezier(.2,1.6,.4,1);max-width:82vw}
+  @keyframes sppop{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:1}}
+  .sp-check{width:66px;height:66px;margin:0 auto 10px;border-radius:50%;background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff;font-size:34px;font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 24px #22c55e66;animation:spcheck .5s cubic-bezier(.2,2,.4,1)}
+  @keyframes spcheck{from{transform:scale(0) rotate(-30deg)}to{transform:scale(1) rotate(0)}}
+  .sp-title{font-size:21px;font-weight:900;color:#3f2d00}
+  .sp-sub{font-size:15px;color:#92400e;margin-top:4px;font-weight:700}
+  .sp-confetti{position:absolute;inset:0;pointer-events:none}
+  .sp-confetti i{position:absolute;left:50%;top:40%;width:8px;height:8px;border-radius:2px;animation:spburst 1s ease-out forwards}
+  .nft-flip{width:70%;border-radius:16px;animation:nftflip .18s ease-in-out infinite alternate;box-shadow:0 0 34px #f59e0baa}
+  @keyframes nftflip{from{transform:perspective(600px) rotateY(-16deg) scale(.96)}to{transform:perspective(600px) rotateY(16deg) scale(1.02)}}
+  .nft-reveal{width:70%;border-radius:16px;animation:nftreveal .5s cubic-bezier(.2,1.8,.4,1);box-shadow:0 0 40px #f59e0bcc;cursor:zoom-in}
+  .nft-thumb{width:100%;border-radius:14px;cursor:zoom-in;animation:nftsway 4s ease-in-out infinite alternate}
+  @keyframes nftsway{from{transform:rotate(-1.2deg) translateY(0)}to{transform:rotate(1.2deg) translateY(-3px)}}
+  .nft-zoom{position:fixed;inset:0;background:#000000d9;display:none;align-items:center;justify-content:center;z-index:90;padding:20px}
+  .nft-zoom.open{display:flex}
+  .nft-zoom img{width:min(88vw,430px);border-radius:22px;box-shadow:0 24px 60px #f59e0b55;animation:nftwobble 2.8s ease-in-out infinite}
+  @keyframes nftwobble{0%,100%{transform:rotate(-2deg) translateY(0) scale(1)}25%{transform:rotate(1.5deg) translateY(-8px) scale(1.02)}50%{transform:rotate(-1deg) translateY(0) scale(1.03)}75%{transform:rotate(2deg) translateY(-5px) scale(1.01)}}
+  .nft-zoom .zoom-hint{position:absolute;bottom:26px;left:0;right:0;text-align:center;color:#fde68a;font-size:13px;font-weight:700}
+  .wd-row{display:flex;align-items:center;gap:10px;padding:9px;border:1px solid #fde68a;border-radius:12px;margin-bottom:8px;background:#fff;cursor:pointer}
+  .wd-row.sel{border-color:#ea580c;background:#fff7ed;box-shadow:0 4px 14px #f9731633}
+  .wd-row img{width:44px;height:44px;border-radius:10px;object-fit:cover}
+  @keyframes nftreveal{from{transform:scale(.6) rotate(-6deg);opacity:.3}to{transform:scale(1) rotate(0);opacity:1}}
+  @keyframes spburst{to{transform:translate(var(--x),var(--y)) rotate(540deg);opacity:0}}
+  .wheel-wrap{position:relative;width:230px;height:230px;margin:18px auto 8px}
+  .wheel-wrap::before{content:"";position:absolute;inset:-11px;border-radius:50%;background:repeating-conic-gradient(#fff7cc 0 7deg,transparent 7deg 30deg);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 9px),#000 calc(100% - 8px));mask:radial-gradient(farthest-side,transparent calc(100% - 9px),#000 calc(100% - 8px));animation:bulbchase 10s linear infinite;z-index:0}
+  @keyframes bulbchase{to{transform:rotate(360deg)}}
+  .wheel{width:230px;height:230px;border-radius:50%;border:8px solid #fbbf24;box-shadow:0 0 34px #f9731666,inset 0 0 0 4px #fffbeb,inset 0 0 26px #00000022;background:conic-gradient(#ec4899 0 72deg,#22c55e 72deg 144deg,#3b82f6 144deg 216deg,#f97316 216deg 288deg,#a855f7 288deg 360deg);transition:transform 4.2s cubic-bezier(.12,.8,.08,1);position:relative;z-index:1}
+  .wheel span{position:absolute;left:50%;top:50%;font-weight:900;font-size:14px;color:#fff;text-shadow:0 1px 4px #000;background:#00000033;padding:2px 9px;border-radius:999px}
+  .spin-hub{background:radial-gradient(circle at 35% 30%,#fca5a5,#dc2626 65%);color:#fff;font-weight:900;font-size:17px;letter-spacing:1px;border:3px solid #fff;cursor:pointer;box-shadow:0 8px 20px #dc262666}
+  .pointer{position:absolute;left:50%;top:-12px;transform:translateX(-50%);font-size:28px;color:#dc2626;text-shadow:0 2px 6px #00000044;z-index:3}
+  .hub{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:62px;height:62px;border-radius:50%;background:#fffbeb;display:flex;align-items:center;justify-content:center;border:4px solid #f59e0b;box-shadow:0 6px 18px #f9731655;z-index:2}
+  .hub img{width:46px;height:46px;object-fit:contain}
+  .odds{display:flex;justify-content:space-between;font-size:12px;color:#92400e;margin-top:10px;text-align:center}
+  .odds b{display:block;color:#3f2d00;font-size:13px}
+  .tiers{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:8px}
+  .tier{background:#fffbeb;border:1px solid #fde68a;border-radius:16px;padding:12px;text-align:center;transition:transform .15s}
+  .tier b{font-size:15px}
+  .tier .rate{font-size:22px;font-weight:900;margin:4px 0 2px}
+  .tier .from{font-size:11px;opacity:.75}
+  .tier.act{background:linear-gradient(135deg,#fbbf24,#f97316);color:#fff;border-color:#f59e0b;box-shadow:0 8px 20px #f9731655;transform:scale(1.03)}
+  .profit-num{font-size:24px;font-weight:900;color:#15803d}
+  .tap-wrap{position:relative;display:flex;justify-content:center;margin:16px 0 8px}
+  .tap-logo{width:150px;height:150px;border-radius:50%;border:4px solid #eab308;background:radial-gradient(circle at 35% 30%,#fef08a,#facc15);padding:10px;box-shadow:0 12px 30px #00000044,inset 0 -8px 18px #a1620733;transition:transform .08s;cursor:pointer}
+  .tap-logo:active{transform:scale(.92)}
+  .tap-logo img{width:100%;height:100%;object-fit:contain;pointer-events:none}
+  .tap-float{position:absolute;left:50%;top:6px;transform:translateX(-50%);font-size:24px;font-weight:900;color:#ea580c;text-shadow:0 2px 6px #ffffffaa;animation:floatup .8s ease forwards;pointer-events:none}
+  @keyframes floatup{from{opacity:1;transform:translate(-50%,0)}to{opacity:0;transform:translate(-50%,-56px)}}
+  .packs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .pack{background:#fffbeb;border:1px solid #fde68a;border-radius:16px;padding:12px;text-align:center}
+  .pack .hp{font-size:20px;font-weight:900}
+  .pack .earn{font-size:12px;color:#15803d;font-weight:700;margin-top:2px}
+  .pack .btn{margin-top:10px;padding:10px;font-size:14px}
+  body{max-width:480px;margin:0 auto}
+  .view.on{animation:rise .35s ease both}
+  .card{border-radius:24px;padding:18px}
+  .row{gap:10px;padding:3px 0}
+  .muted{line-height:1.45}
+  .btn{border-radius:14px;padding:14px}
+  .nav button{font-size:11px}
+  .pack,.tier{border-radius:18px;padding:14px}
+  .swap-in{width:100%;border:1px solid #f59e0b;border-radius:14px;padding:13px;font-size:16px;background:#fff;color:#3f2d00;outline:none;margin-top:8px}
+  .swap-in:focus{border-color:#ea580c;box-shadow:0 0 0 3px #f9731633}
+  .chips{display:flex;gap:8px;margin-top:10px}
+  .chips button{flex:1;border:1px solid #f59e0b;background:#fffbeb;color:#92400e;border-radius:999px;padding:8px;font-weight:700}
+  .chips button:active{background:#fde68a}
+  .hist-row{display:flex;align-items:center;gap:10px;padding:10px 2px;border-bottom:1px solid #fde68a}
+  .hist-row:last-child{border-bottom:0}
+  .hist-ico{width:38px;height:38px;flex:none;border-radius:12px;background:#fef3c7;border:1px solid #f59e0b55;display:flex;align-items:center;justify-content:center;font-size:17px}
+  .hist-mid{flex:1;min-width:0}
+  .hist-label{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hist-time{font-size:11px;color:#92400e}
+  .hist-amt{font-weight:800;font-size:13px;text-align:right;white-space:nowrap;color:#15803d}
+  .hist-filters{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:4px;-webkit-overflow-scrolling:touch}
+  .hist-filters button{flex:none;border:1px solid #f59e0b;background:#fffbeb;color:#92400e;border-radius:999px;padding:7px 12px;font-size:12px;font-weight:700}
+  .hist-filters button.act{background:linear-gradient(90deg,#f59e0b,#f97316);color:#fff;border-color:#f97316}
+  .modal{position:fixed;inset:0;background:#00000088;display:none;align-items:center;justify-content:center;z-index:60;padding:16px}
+  .modal.open{display:flex}
+  .modal-card{background:#fff;color:#1f2937;border-radius:22px;padding:18px;width:100%;max-width:380px;box-shadow:0 18px 40px #00000033}
+  .swap-in{width:100%;padding:12px;border:1px solid #fde68a;border-radius:14px;font-size:16px;box-sizing:border-box}
+  .swap-out{background:#fffbeb;border:1px solid #fde68a;border-radius:14px;padding:12px;font-size:16px;font-weight:800}
+  .swap-arrow{text-align:center;font-size:20px;margin:8px 0;color:#b45309}
+  .chips{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+  .chips button{padding:9px;border-radius:12px;border:1px solid #fde68a;background:#fffbeb;font-weight:800;color:#92400e}
+  .send-head{background:linear-gradient(135deg,#fbbf24,#f97316);border-radius:16px;padding:14px;color:#fff;margin-bottom:12px;box-shadow:0 10px 22px #f9731644}
+  .net-chip{display:inline-block;background:#ffffff33;border:1px solid #ffffff66;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:800;margin-top:6px}
+  .addr-hint{font-size:12px;margin-top:6px;color:#b45309}
+  .addr-hint.ok{color:#15803d;font-weight:700}
+  /* AveDrop-style purple theme */
+  .card{background:linear-gradient(160deg,#2e1a5acc,#241447cc);color:#f5f3ff;border:1px solid #7c3aed55;box-shadow:0 12px 30px #00000055}
+  .bal-card{background:linear-gradient(135deg,#3b1d7a,#5b21b6 55%,#7c3aed);color:#fff;border:1px solid #a78bfa66;box-shadow:0 16px 34px #4c1d9566}
+  .bal-label{color:#ddd6fe}
+  .bal-num{background:linear-gradient(90deg,#fff,#c4b5fd);-webkit-background-clip:text;background-clip:text}
+  .bal-num small{color:#c4b5fd;-webkit-text-fill-color:#c4b5fd}
+  .muted{color:#c4b5fd}
+  .welcome{color:#c4b5fd}
+  .badge{border-color:#8b5cf6;color:#ddd6fe;background:#7c3aed33}
+  .toggle{background:#241447cc;border:1px solid #7c3aed55}
+  .toggle button{color:#c4b5fd}
+  .toggle button.act{background:linear-gradient(90deg,#8b5cf6,#7c3aed);color:#fff;box-shadow:0 4px 14px #7c3aed66}
+  .tile{background:#241447e6;border:1px solid #7c3aed55;color:#f5f3ff;box-shadow:0 8px 20px #00000044}
+  .btn{background:linear-gradient(90deg,#8b5cf6,#7c3aed);color:#fff;box-shadow:0 8px 22px #7c3aed55}
+  .btn.ghost{background:#2e1a5a;border:1px solid #8b5cf6;color:#ddd6fe}
+  .nav{background:#1b0f3ff2;border:1px solid #7c3aed55}
+  .nav button{color:#a78bfa}
+  .nav button span{background:#2e1a5a;color:#c4b5fd}
+  .nav button.act{color:#fff}
+  .nav button.act span{background:linear-gradient(180deg,#c4b5fd,#a78bfa);color:#2e1065}
+  .asset{border-bottom:1px solid #7c3aed44}
+  .row .k{color:#c4b5fd}
+  .air-title{color:#f0abfc}
+  .air-sub{color:#c4b5fd}
+  .air-box{background:#1b0f3f;border:1px solid #7c3aed55;color:#f5f3ff}
+  .air-box .v{color:#fff}
+  .air-box .pink{color:#f0abfc}
+  .bar{background:#ffffff22}
+  .bar i{background:linear-gradient(90deg,#a78bfa,#ec4899)}
+  .soon{border-color:#8b5cf6;color:#ddd6fe;background:#7c3aed33}
+  .tier,.pack{background:#241447e6;border:1px solid #7c3aed55;color:#f5f3ff}
+  .tier.act{background:linear-gradient(135deg,#8b5cf6,#7c3aed);color:#fff;border-color:#a78bfa;box-shadow:0 8px 20px #7c3aed55}
+  .wheel-wrap{width:262px;height:262px;margin:22px auto 10px}
+  .wheel-wrap::before{background:repeating-conic-gradient(#fde68a 0 7deg,transparent 7deg 24deg,#f0abfc 24deg 31deg,transparent 31deg 48deg);filter:drop-shadow(0 0 6px #f59e0baa)}
+  .wheel{width:262px;height:262px;border:10px solid #f59e0b;box-shadow:0 0 42px #7c3aed88,0 18px 34px #00000066,inset 0 0 0 4px #fff7cc,inset 0 0 30px #00000033;background:conic-gradient(#fff 0 2deg,#7c3aed 2deg 70deg,#fff 70deg 72deg,#ec4899 72deg 142deg,#fff 142deg 144deg,#f59e0b 144deg 214deg,#fff 214deg 216deg,#06b6d4 216deg 286deg,#fff 286deg 288deg,#22c55e 288deg 358deg,#fff 358deg 360deg)}
+  .wheel span{background:#2e1065cc;border:1px solid #ffffff66;font-size:15px;padding:3px 11px;box-shadow:0 3px 10px #00000055}
+  .hub{width:76px;height:76px}
+  .spin-hub{background:radial-gradient(circle at 35% 30%,#fef08a,#f59e0b 70%);color:#713f12;border:4px solid #fff;box-shadow:0 10px 26px #f59e0b88,inset 0 -6px 14px #b4530955;animation:hubpulse 1.6s ease-in-out infinite}
+  @keyframes hubpulse{0%,100%{transform:translate(-50%,-50%) scale(1)}50%{transform:translate(-50%,-50%) scale(1.07)}}
+  .pointer{color:#fbbf24;font-size:34px;text-shadow:0 0 12px #f59e0b,0 3px 8px #00000088;top:-16px}
+
+  .slide-wrap{position:relative;overflow:hidden;border-radius:20px;background:linear-gradient(180deg,#241447,#1b0f3f);border:1px solid #7c3aed55;padding:20px 0;margin:16px 0 8px;box-shadow:inset 0 0 24px #00000055,0 10px 24px #00000044}
+  .slide-wrap::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:3px;transform:translateX(-50%);background:linear-gradient(180deg,#fde68a,#f59e0b,#fde68a);opacity:.85;z-index:2;pointer-events:none;box-shadow:0 0 10px #f59e0baa}
+  .slide-marker{position:absolute;left:50%;top:5px;transform:translateX(-50%);width:0;height:0;border-left:11px solid transparent;border-right:11px solid transparent;border-top:15px solid #fbbf24;z-index:3;filter:drop-shadow(0 0 7px #f59e0b);animation:markerbob 1.1s ease-in-out infinite}
+  @keyframes markerbob{0%,100%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(4px)}}
+  .slide-track{display:flex;gap:10px;padding:0 8px;will-change:transform}
+  .slide-tile{flex:0 0 92px;height:92px;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:900;font-size:20px;color:#fff;border:2px solid #ffffff55;box-shadow:0 8px 20px #00000055,inset 0 2px 8px #ffffff44;text-shadow:0 1px 4px #00000066}
+  .slide-tile small{font-size:10px;letter-spacing:.08em;opacity:.92}
+  .slide-tile:nth-child(5n+1){background:linear-gradient(160deg,#8b5cf6,#6d28d9)}
+  .slide-tile:nth-child(5n+2){background:linear-gradient(160deg,#ec4899,#be185d)}
+  .slide-tile:nth-child(5n+3){background:linear-gradient(160deg,#f59e0b,#d97706)}
+  .slide-tile:nth-child(5n+4){background:linear-gradient(160deg,#06b6d4,#0369a1)}
+  .slide-tile:nth-child(5n+5){background:linear-gradient(160deg,#22c55e,#15803d)}
+  .slide-tile.win{animation:winpulse .55s ease-in-out 4;border-color:#fde68a;box-shadow:0 0 30px #f59e0bcc}
+  @keyframes winpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+  .profit-num,.pack .earn,.hist-amt,.addr-hint.ok{color:#4ade80}
+  .badge.on,.chip{color:#86efac;border-color:#4ade80;background:#14532d66}
+  .bal-label{color:#fef3c7}
+  .bal-num{background:linear-gradient(90deg,#ffffff,#fef08a);-webkit-background-clip:text;background-clip:text}
+  .bal-num small{color:#fde68a;-webkit-text-fill-color:#fde68a}
+  .asset b{color:#ffffff}
+  .tap-float{color:#fde047;font-size:30px;text-shadow:0 2px 8px #000000bb,0 0 16px #f59e0bcc;z-index:5}
+  #tapcount{color:#ffffff;font-weight:900}
+  .launch-cd{margin-left:auto;flex:none;min-width:104px;padding:7px 10px;border-radius:14px;border:1px solid #f59e0b88;background:linear-gradient(160deg,#2e1a5a,#1b0f3f);text-align:center;box-shadow:0 8px 20px #00000044}
+  .cd-label{font-size:9px;font-weight:800;letter-spacing:.12em;color:#fde68a;text-transform:uppercase}
+  .cd-days{font-size:17px;font-weight:900;color:#ffffff;line-height:1.15}
+  .cd-clock{font-size:11px;font-weight:700;color:#c4b5fd;font-variant-numeric:tabular-nums}
+  .bal-usdt{color:#fef3c7;font-size:14px;font-weight:700;margin:2px 0 6px}
+  .a-usdt{font-size:12px;color:#c4b5fd;font-weight:600}
+  img{pointer-events:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
+  .sp-card{background:linear-gradient(160deg,#2e1a5a,#241447);border:2px solid #8b5cf6;color:#f5f3ff}
+  .sp-title{color:#f5f3ff}
+  .sp-sub{color:#ddd6fe}
+  .odds{color:#c4b5fd}
+  .odds b{color:#f5f3ff}
+  .tap-logo{border-color:#8b5cf6;background:radial-gradient(circle at 35% 30%,#ede9fe,#c4b5fd);box-shadow:0 12px 30px #7c3aed55,inset 0 -8px 18px #4c1d9533}
+  .tap-float{color:#f0abfc}
+  .modal-card{background:#241447;color:#f5f3ff;border:1px solid #7c3aed55}
+  .swap-in,.send-in{background:#1b0f3f;border:1px solid #7c3aed66;color:#f5f3ff}
+  .swap-out{background:#1b0f3f;border:1px solid #7c3aed66;color:#f5f3ff}
+  .swap-arrow{color:#c4b5fd}
+  .chips button{background:#2e1a5a;border:1px solid #7c3aed66;color:#ddd6fe}
+  .send-head{background:linear-gradient(135deg,#8b5cf6,#7c3aed)}
+  .addr-hint{color:#c4b5fd}
+  .hist-filters button{background:#2e1a5a;border:1px solid #7c3aed66;color:#ddd6fe}
+  .hist-filters button.act{background:linear-gradient(90deg,#8b5cf6,#7c3aed);color:#fff}
+  .hist-time{color:#a78bfa}
+  .wd-row{background:#1b0f3f;border:1px solid #7c3aed55;color:#f5f3ff}
+  .wd-row.sel{border-color:#ec4899;background:#2e1a5a;box-shadow:0 4px 14px #ec489933}
+  .avatar{background:#2e1a5a;border-color:#8b5cf6;color:#ddd6fe;box-shadow:0 0 18px #7c3aed66}
+  .toast{background:#2e1065;border-color:#8b5cf6;color:#ede9fe}
+</style>
+</head>
+<body>
+  <div class="bg"></div><div class="orb a"></div><div class="orb b"></div>
+  <div class="head rise">
+    <div class="avatar" id="avatar">A</div>
+    <div>
+      <div class="welcome">Welcome</div>
+      <div class="uname" id="uname">@user</div>
+      <div class="badges"><span class="badge">Telegram</span><span class="badge on"><span class="dot"></span>Active</span></div>
+    </div>
+    <div class="launch-cd"><div class="cd-label">🚀 Launch in</div><div class="cd-days" id="cd-days">61 DAYS</div><div class="cd-clock" id="cd-clock">--:--:--</div></div>
+  </div>
+  <div class="toggle rise d1"><button class="act" id="yagentbtn" onclick="go('home')">YAGENT</button><button id="nftbtn" onclick="go('nfts')">NFTs</button></div>
+
+  <section class="view on" id="v-home">
+    <div class="card rise d1 bal-card">
+      <div class="coin"><img src="yagent-logo.png" alt="YAGENT"></div>
+      <div class="bal-label"><span class="bal-ico">👛</span> Total Balance</div>
+      <div class="bal-num"><span id="bal">0</span> <small>YAGENT</small></div>
+      <div class="bal-usdt" id="bal-usdt">≈ 0 USDT</div>
+      <span class="chip" id="chip">+0.00% today</span>
+    </div>
+    <div class="tiles rise d2">
+      <button class="tile" onclick="openSend()"><span class="ic-send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg></span>Send</button>
+      <button class="tile" onclick="openSwap()"><span class="ic-swap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg></span>Swap</button>
+      <button class="tile" onclick="soon()"><span class="ic-dep"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 21h14"/></svg></span>Deposit</button>
+    </div>
+    <div class="card rise d3">
+      <div style="font-size:19px;font-weight:800;text-align:center">👆 Tap &amp; Earn</div>
+      <div class="muted" style="text-align:center">Tap the YAGENT logo to earn 1 YAGENT per tap · Resets every 24 hours</div>
+      <div class="tap-wrap"><button class="tap-logo" id="tapbtn"><img src="yagent-logo.png" alt="YAGENT"></button></div>
+      <div class="row"><span class="k">Tap earnings</span><span class="v" id="tapcount">0 / 10,000 YAGENT</span></div>
+      <div class="bar"><i id="tapbar" style="width:0%"></i></div>
+      <div class="muted" id="tapreset" style="text-align:center;margin-top:6px">Resets in 00:00:00</div>
+    </div>
+    <div class="card rise d4">
+      <div class="air-title"><img class="logo-ico" src="yagent-logo.png" alt="">YAGENT Genesis Airdrop</div>
+      <div class="air-sub">Limited community allocation · first come, first served</div>
+      <div class="air-box">
+        <div class="row"><span class="k">Allocated</span><span class="k">Remaining</span></div>
+        <div class="row"><span class="v" id="alloc">100B YAGENT</span><span class="v pink" id="rem">100B YAGENT</span></div>
+        <div class="bar"><i id="barfill" style="width:0%"></i></div>
+        <div class="row"><span class="k" id="ucount">0 users claimed</span><span class="k" id="pct">0% claimed</span></div>
+        <div class="row" style="margin-top:12px"><span class="k">Welcome bonus</span><span class="v" id="wel">2,000,000 YAGENT</span></div>
+      </div>
+      <button class="btn ghost" id="webbtn">🌐 Visit website</button>
+      <button class="btn pulse" id="claimbtn">🎁 Claim welcome bonus</button>
+    </div>
+    <div class="card">
+      <div class="air-title">🎡 Daily Spin</div>
+      <div class="air-sub">One free spin every day · bigger prizes are rarer</div>
+      <div class="slide-wrap"><div class="slide-marker"></div><div class="slide-track" id="slide-track"></div></div>
+      <button class="btn pulse" id="spinbtn">🎡 Spin now</button>
+      <div class="muted" id="spininfo" style="text-align:center"></div>
+    </div>
+    <div class="card">
+      <div style="font-size:19px;font-weight:800">👥 Referral</div>
+      <div class="muted">Invite friends and earn <b style="color:#b45309">500,000 YAGENT + 1 free Daily Spin</b> for every friend who joins.</div>
+      <div class="air-box" style="margin-top:12px;word-break:break-all;font-size:13px;color:#ddd6fe" id="reflink">—</div>
+      <button class="btn" id="copyref">📋 Copy referral link</button>
+      <button class="btn ghost" id="shareref">✈️ Share with friends</button>
+    </div>
+  </section>
+
+  <section class="view" id="v-assets">
+    <div class="card">
+      <div style="font-size:20px;font-weight:800;margin-bottom:8px">Assets</div>
+      <div class="asset" onclick="openSend()" style="cursor:pointer"><span><span class="a-ico"><img src="yagent-logo.png" alt="YAGENT"></span>YAGENT</span><span style="text-align:right"><b id="a-bal">0</b><div class="a-usdt" id="a-bal-usdt">≈ 0 USDT</div></span></div>
+      <div class="asset" id="a-st-row" style="display:none"><span><span class="a-ico"><img src="yagent-logo.png" alt="YAGENT"></span>Yagent Stake</span><b id="a-st">0</b></div>
+      <div class="asset"><span><span class="a-ico"><img src="gram-logo.jpg" alt="GRAM" style="border-radius:8px"></span>GRAM</span><b id="a-ton">0</b></div>
+      <div class="asset"><span><span class="a-ico"><img src="bnb-logo.png" alt="BNB" style="border-radius:8px"></span>BNB</span><b id="a-bnb">0</b></div>
+      <div class="asset" id="a-usdt-row" style="display:none"><span><span class="a-ico" style="background:#5eead4">$</span>USDT</span><b id="a-usdt">0</b></div>
+    </div>
+    <div class="card">
+      <div style="font-size:18px;font-weight:800;margin-bottom:6px">🧾 Transaction History</div>
+      <div class="hist-filters">
+        <button data-f="all" class="act" onclick="setHistFilter('all')">All</button>
+        <button data-f="mining" onclick="setHistFilter('mining')">⛏️ Mining</button>
+        <button data-f="staking" onclick="setHistFilter('staking')">🔒 Staking</button>
+        <button data-f="nft" onclick="setHistFilter('nft')">🎴 NFT Draws</button>
+        <button data-f="purchase" onclick="setHistFilter('purchase')">🛒 Purchases</button>
+      </div>
+      <div id="hist-list"><div class="muted">No transactions yet.</div></div>
+    </div>
+  </section>
+
+  <section class="view" id="v-staking">
+    <div class="card">
+      <div class="bal-label"><span class="bal-ico"><img src="yagent-logo.png" alt=""></span> Staking</div>
+      <div class="bal-num"><span id="s-st">0</span> <small>YAGENT</small></div>
+      <span class="chip" id="s-lvl">Bronze</span><span class="showin" id="s-daily">+0.00 YAGENT/day</span>
+      <div class="bar" style="margin-top:14px"><i id="s-lvlbar" style="width:0%"></i></div>
+      <div class="muted" id="s-lvlnext" style="font-size:12px"></div>
+      <div class="row" style="margin-top:14px"><span class="k">Accrued profit</span><span class="profit-num" id="s-acc">0.00 YAGENT</span></div>
+    </div>
+    <div class="card">
+      <div style="font-size:18px;font-weight:800;margin-bottom:12px">⭐ Staking Levels</div>
+      <div class="tiers">
+        <div class="tier" id="tier-Bronze"><b>🥉 Bronze</b><div class="rate">0.05%</div><div class="from">per day · from 0</div></div>
+        <div class="tier" id="tier-Silver"><b>🥈 Silver</b><div class="rate">0.10%</div><div class="from">per day · from 5M</div></div>
+        <div class="tier" id="tier-Gold"><b>🥇 Gold</b><div class="rate">0.15%</div><div class="from">per day · from 50M</div></div>
+        <div class="tier" id="tier-Platinum"><b>💎 Platinum</b><div class="rate">0.20%</div><div class="from">per day · from 250M</div></div>
+      </div>
+      <div class="asset"><span>Available balance</span><b id="s-bal">0</b></div>
+      <div class="asset"><span>Lock period</span><b>30 days</b></div>
+      <div class="row" style="margin-top:10px"><span class="k">Stake amount · YAGENT</span></div>
+      <input class="swap-in" id="stake-amt" type="number" min="0" placeholder="0">
+      <div class="chips"><button onclick="stakePct(25)">25%</button><button onclick="stakePct(50)">50%</button><button onclick="stakePct(75)">75%</button><button onclick="stakePct(100)">Max</button></div>
+      <button class="btn" onclick="stakeAmt()">Stake YAGENT</button>
+      <button class="btn ghost" onclick="act('collect')">Collect profit</button>
+      <button class="btn ghost" onclick="act('unstake')">Unstake matured</button>
+    </div>
+  </section>
+
+  <section class="view" id="v-mining">
+    <div class="card">
+      <div class="bal-label"><span class="bal-ico"><img src="yagent-logo.png" alt=""></span> Mining</div>
+      <div class="bal-num"><span id="m-hash">1</span> <small>GH/s</small></div>
+      <span class="chip">🎁 Free 1 GH/s for new users</span><span class="showin" id="m-daily">50,000 YAGENT/day</span>
+      <div id="ton-connect" style="margin-top:12px"></div>
+      <div class="muted" id="ton-wallet">GRAM wallet: not connected</div>
+      <div class="row" style="margin-top:14px"><span class="k">Mined (uncollected)</span><span class="profit-num" id="m-acc">0.00 YAGENT</span></div>
+      <div class="row" style="margin-top:12px"><span class="k">Global mining progress</span><span class="v" id="m-prog-txt">0%</span></div>
+      <div class="bar"><i id="m-prog-bar" style="width:0%"></i></div>
+      <div class="muted">Global mining across all users · max 100B YAGENT</div>
+      <button class="btn" onclick="mineCollect()">Collect mined YAGENT</button>
+    </div>
+    <div class="card">
+      <div style="font-size:18px;font-weight:800;margin-bottom:12px">⚡ Buy Hash Power</div>
+      <div class="packs">
+        <div class="pack"><div class="hp">10 GH/s</div><div class="earn">+100,000 YAGENT/day · 7 days</div><button class="btn" onclick="buyHash(10)">Buy · 0.5 GRAM</button></div>
+        <div class="pack"><div class="hp">50 GH/s</div><div class="earn">+550,000 YAGENT/day · 7 days</div><button class="btn" onclick="buyHash(50)">Buy · 2.5 GRAM</button></div>
+        <div class="pack"><div class="hp">100 GH/s +50% bonus</div><div class="earn">= 150 GH/s · +1,200,000 YAGENT/day · 15 days</div><button class="btn" onclick="buyHash(100)">Buy · 5 GRAM</button></div>
+        <div class="pack"><div class="hp">500 GH/s +50% bonus</div><div class="earn">= 750 GH/s · +7,000,000 YAGENT/day · 15 days</div><button class="btn" onclick="buyHash(500)">Buy · 25 GRAM</button></div>
+        <div class="pack" style="grid-column:1/-1"><div class="hp">1000 GH/s +50% bonus</div><div class="earn">= 1500 GH/s · +15,000,000 YAGENT/day · 30 days</div><button class="btn" onclick="buyHash(1000)">Buy · 50 GRAM</button></div>
+      </div>
+      <div class="muted">Price: 0.05 GRAM per GH/s. Buy 5 GRAM or more and get +50% bonus hash power. Earnings run automatically, collect anytime.</div>
+    </div>
+  </section>
+  <section class="view" id="v-nfts">
+    <div class="card">
+      <div style="font-size:20px;font-weight:800;margin-bottom:4px">🎴 YAGENT NFTs</div>
+      <div class="muted">Draw an NFT, then burn it to get YAGENT. First draw is free, next draws cost 1 GRAM.</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px">
+        <div style="text-align:center" onclick="zoomNft('nft-common.jpg')"><img class="nft-thumb" src="nft-common.jpg" alt="Common NFT"><div style="font-weight:800;margin-top:4px">Common</div><div class="muted">2M YAGENT</div><div class="muted">Owned: <b id="nft-count-common">0</b></div></div>
+        <div style="text-align:center" onclick="zoomNft('nft-rare.jpg')"><img class="nft-thumb" src="nft-rare.jpg" alt="Rare NFT"><div style="font-weight:800;margin-top:4px">Rare</div><div class="muted">10M YAGENT</div><div class="muted">Owned: <b id="nft-count-rare">0</b></div></div>
+        <div style="text-align:center" onclick="zoomNft('nft-epic.jpg')"><img class="nft-thumb" src="nft-epic.jpg" alt="Epic NFT"><div style="font-weight:800;margin-top:4px">Epic</div><div class="muted">50M YAGENT</div><div class="muted">Owned: <b id="nft-count-epic">0</b></div></div>
+        <div style="text-align:center" onclick="zoomNft('nft-legendary.jpg')"><img class="nft-thumb" src="nft-legendary.jpg" alt="Legendary NFT"><div style="font-weight:800;margin-top:4px">Legendary</div><div class="muted">500M YAGENT</div><div class="muted">Owned: <b id="nft-count-legendary">0</b></div></div>
+      </div>
+      <div id="nft-result" style="text-align:center;margin-top:12px"></div>
+      <button class="btn pulse" id="nft-draw-btn" onclick="nftDraw()">🎁 Free Draw</button>
+      <div class="muted" id="nft-info" style="text-align:center;margin-top:6px">Your first draw is free!</div>
+      <button class="btn ghost" onclick="openWithdraw()">Withdraw your NFT</button>
+      <div id="withdraw-panel" style="display:none;margin-top:12px;background:#1b0f3f;border:1px solid #7c3aed55;border-radius:16px;padding:12px;color:#f5f3ff">
+        <div style="font-weight:800;margin-bottom:8px">Select NFT to withdraw</div>
+        <div id="withdraw-list"></div>
+        <button class="btn" onclick="confirmWithdraw()">Withdraw selected NFT</button>
+      </div>
+      <div style="margin-top:14px;background:#1b0f3f;border:1px solid #7c3aed55;border-radius:16px;padding:12px;color:#f5f3ff">
+        <div style="font-weight:800;margin-bottom:8px">🔥 Burn NFT for YAGENT</div>
+        <div id="burn-list"><div class="muted">No NFT to burn yet.</div></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="nft-zoom" id="nft-zoom" onclick="closeZoom()"><img id="nft-zoom-img" src="" alt="NFT zoom"><div class="zoom-hint">Tap anywhere to close</div></div>
+
+  <section class="view" id="v-profile">
+    <div class="card">
+      <div style="font-size:20px;font-weight:800;margin-bottom:8px">Profile</div>
+      <div class="asset"><span>Username</span><b id="p-name">@user</b></div>
+      <div class="asset"><span>Balance</span><b id="p-bal">0 YAGENT</b></div>
+      <div class="asset"><span>Staking level</span><b id="p-lvl">Bronze</b></div>
+      <div class="asset"><span>Referrals invited</span><b id="p-refcount">0</b></div>
+      <div class="asset"><span>Referral earnings</span><b id="p-refearn">0 YAGENT</b></div>
+      <button class="btn" id="refbtn">👥 Copy referral link</button>
+    </div>
+  </section>
+
+  <div class="modal" id="swap-modal">
+    <div class="modal-card">
+      <div style="font-size:20px;font-weight:800;margin-bottom:4px">⇄ Swap</div>
+      <div class="muted">Rate: 2,000,000 YAGENT = 5 USDT</div>
+      <div class="row" style="margin-top:12px"><span class="k">From · YAGENT</span><span class="v" id="swap-bal">0</span></div>
+      <input class="swap-in" id="swap-in" type="number" min="0" placeholder="0" oninput="swapCalc()">
+      <button class="btn" style="margin-top:8px;padding:8px;font-size:13px" onclick="swapMax()">Max</button>
+      <div class="swap-arrow">⬇</div>
+      <div class="row"><span class="k">To · USDT</span><span class="v" id="swap-usdt-bal">0 USDT</span></div>
+      <div class="swap-out" id="swap-out">0 USDT</div>
+      <button class="btn" style="opacity:.6" onclick="toast('Swap coming soon')">Coming Soon</button>
+      <button class="btn" style="background:#fff;color:#92400e;border:1px solid #fde68a" onclick="closeSwap()">Close</button>
+    </div>
+  </div>
+  <div class="modal" id="send-modal">
+    <div class="modal-card">
+      <div class="send-head">
+        <div style="font-size:20px;font-weight:800">✈️ Send YAGENT</div>
+        <span class="net-chip">BNB Smart Chain (BSC)</span>
+      </div>
+      <div class="row"><span class="k">Balance</span><span class="v" id="send-bal">0 YAGENT</span></div>
+      <div class="row" style="margin-top:10px"><span class="k">Recipient BSC address</span></div>
+      <input class="swap-in" id="send-addr" type="text" placeholder="0x..." oninput="sendAddrCheck()">
+      <div class="addr-hint" id="send-addr-hint">Enter a valid BSC address (0x + 40 characters)</div>
+      <div class="row" style="margin-top:10px"><span class="k">Amount · YAGENT</span></div>
+      <input class="swap-in" id="send-amt" type="number" min="0" placeholder="0">
+      <button class="btn" style="margin-top:8px;padding:8px;font-size:13px" onclick="sendMax()">Max</button>
+      <button class="btn" style="opacity:.6" onclick="toast('Send coming soon')">Coming Soon</button>
+      <button class="btn" style="background:#fff;color:#92400e;border:1px solid #fde68a" onclick="closeSend()">Close</button>
+    </div>
+  </div>
+  <nav class="nav">
+    <button class="act" data-v="home" onclick="go('home')"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22v-8h6v8"/></svg></span>Home</button>
+    <button data-v="assets" onclick="go('assets')"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg></span>Assets</button>
+    <button data-v="mining" onclick="go('mining')"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20"/><path d="m12 21-4-12 2.5-6"/><path d="m12 21 4-12-2.5-6"/></svg></span>Mining</button>
+    <button data-v="staking" onclick="go('staking')"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1.6" fill="currentColor" stroke="none"/></svg></span>Staking</button>
+    <button data-v="profile" onclick="go('profile')"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></span>Profile</button>
+  </nav>
+  <div class="success-pop" id="success-pop"><div class="sp-card"><div class="sp-confetti" id="sp-confetti"></div><div class="sp-check">✓</div><div class="sp-title" id="sp-title">Success!</div><div class="sp-sub" id="sp-sub"></div></div></div>
+  <div class="toast" id="toast"></div>
+
+<script>
+const q = new URLSearchParams(location.search);
+const num = (k,d=0)=>{const v=parseFloat(q.get(k));return isNaN(v)?d:v};
+const fmt = n=>Math.round(n).toLocaleString("en-US");
+const fmtC = n=> n>=1e9? (Math.round(n/1e6)/1000)+"B" : fmt(n);
+const fmtUsdtEst = n=>{ const u=n*2.2/2000000; return u>=0.01? u.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}) : Number(u.toFixed(6)).toString(); };
+function paintStaking(){
+  const tiers=[["Bronze",0],["Silver",5000000],["Gold",50000000],["Platinum",250000000]];
+  tiers.forEach(([n])=>{ const e=document.getElementById("tier-"+n); if(e) e.classList.toggle("act", S.lvl===n); });
+  let pct=100, txt="Top level reached 🏆";
+  for (let i=1;i<tiers.length;i++){ if (S.st<tiers[i][1]){ pct=Math.min(100,S.st/tiers[i][1]*100); txt=fmt(tiers[i][1]-S.st)+" YAGENT to "+tiers[i][0]; break; } }
+  const b=document.getElementById("s-lvlbar"); if(b) b.style.width=pct+"%";
+  const t=document.getElementById("s-lvlnext"); if(t) t.textContent=txt;
+}
+const S = {bal:num("bal"), st:num("st"), claimed:num("claimed"), web:num("web"),
+  uc:num("uc"), alloc:100000000000, rem:Math.min(num("rem",100000000000),100000000000),
+  lvl:q.get("lvl")||"Bronze", daily:num("daily"), acc:num("acc"),
+  welcome:num("welcome",2000000), gmined:num("gmined"), ref:q.get("ref")||"", site:q.get("site")||"https://agentforyou.xyz/"};
+const tg = window.Telegram && Telegram.WebApp;
+if (tg){ tg.ready(); tg.expand();
+  let u = tg.initDataUnsafe && tg.initDataUnsafe.user;
+  if (!u && tg.initData){ try{ u = JSON.parse(new URLSearchParams(tg.initData).get("user")||"null"); }catch(e){} }
+  const unameParam = q.get("uname")||"";
+  if (u && u.id && !S.ref) S.ref = "https://t.me/theagentyoubot?start=ref_"+u.id;
+  const disp = (u && u.username)? "@"+u.username : (unameParam? "@"+unameParam : ((u && u.first_name)? u.first_name : "@user"));
+  document.getElementById("uname").textContent = disp;
+  document.getElementById("p-name").textContent = disp;
+  if (u && u.photo_url) document.getElementById("avatar").innerHTML = '<img src="'+u.photo_url+'">';
+  else document.getElementById("avatar").textContent = (disp.replace("@","")[0]||"A").toUpperCase();
+}
+function toast(t){const e=document.getElementById("toast");e.textContent=t;e.style.display="block";setTimeout(()=>e.style.display="none",2200)}
+function successPop(title,sub){const p=document.getElementById("success-pop");document.getElementById("sp-title").textContent=title;document.getElementById("sp-sub").textContent=sub||"";const c=document.getElementById("sp-confetti");c.innerHTML="";const colors=["#f59e0b","#f97316","#22c55e","#3b82f6","#ec4899","#a78bfa"];for(let i=0;i<24;i++){const s=document.createElement("i");const ang=Math.random()*Math.PI*2,d=70+Math.random()*90;s.style.background=colors[i%colors.length];s.style.setProperty("--x",Math.cos(ang)*d+"px");s.style.setProperty("--y",(Math.sin(ang)*d-30)+"px");c.appendChild(s)}p.classList.add("open");setTimeout(()=>p.classList.remove("open"),2600)}
+function soon(){toast("Coming soon")}
+function act(a){ if(tg){ tg.sendData(JSON.stringify({action:a})); tg.close(); } else toast("Open this from the Telegram bot to use this action"); }
+function go(v){ document.querySelectorAll(".view").forEach(e=>e.classList.remove("on"));
+  document.getElementById("v-"+v).classList.add("on");
+  document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("act", b.dataset.v===v));
+  const yb=document.getElementById("yagentbtn"), nb=document.getElementById("nftbtn"); if(yb&&nb){ yb.classList.toggle("act", v!=="nfts"); nb.classList.toggle("act", v==="nfts"); }
+  window.scrollTo(0,0); }
+document.getElementById("bal").textContent = fmt(S.bal+S.st); { const bu=document.getElementById("bal-usdt"); if(bu) bu.textContent="≈ "+fmtUsdtEst(S.bal+S.st)+" USDT"; }
+document.getElementById("chip").textContent = S.st>0? "+"+S.daily.toFixed(2)+" YAGENT/day" : "+0.00% today";
+document.getElementById("alloc").textContent = fmtC(S.alloc)+" YAGENT";
+document.getElementById("rem").textContent = fmtC(S.rem)+" YAGENT";
+const pct = S.alloc>0? Math.min(100,(S.alloc-S.rem)/S.alloc*100):0;
+document.getElementById("barfill").style.width = pct+"%";
+document.getElementById("ucount").textContent = fmt(S.uc)+" users claimed";
+document.getElementById("pct").textContent = pct.toFixed(0)+"% claimed";
+document.getElementById("wel").textContent = fmt(S.welcome)+" YAGENT";
+const wb=document.getElementById("webbtn"), cb=document.getElementById("claimbtn");
+if (S.claimed){ cb.textContent="✅ Welcome bonus claimed"; cb.disabled=true; cb.classList.remove("pulse"); wb.style.display="none"; }
+else if (!S.web){ wb.onclick=()=>{ if(tg) tg.openLink(S.site); else window.open(S.site,"_blank"); setTimeout(()=>act("task_website"),800); }; cb.onclick=()=>toast("Visit the website first, then claim"); }
+else { wb.style.display="none"; cb.onclick=()=>act("claim"); }
+const tiers=[[5000000,"Silver"],[50000000,"Gold"],[250000000,"Platinum"]];
+let lvlPct=100, lvlText="Top level reached 🏆";
+for (const [need,name] of tiers){ if (S.st<need){ lvlPct=Math.min(100,S.st/need*100); lvlText=fmt(need-S.st)+" YAGENT to "+name; break; } }
+document.getElementById("a-bal").textContent = fmt(S.bal); { const au=document.getElementById("a-bal-usdt"); if(au) au.textContent="≈ "+fmtUsdtEst(S.bal)+" USDT"; }
+document.getElementById("a-st").textContent = fmt(S.st);
+document.getElementById("s-st").textContent = fmt(S.st);
+document.getElementById("s-bal").textContent = fmt(S.bal);
+document.getElementById("s-lvl").textContent = S.lvl;
+document.getElementById("s-daily").textContent = "+"+S.daily.toFixed(2)+" YAGENT/day";
+document.getElementById("s-acc").textContent = S.acc.toFixed(2)+" YAGENT";
+    paintStaking();
+document.getElementById("p-bal").textContent = fmt(S.bal+S.st)+" YAGENT";
+document.getElementById("p-lvl").textContent = S.lvl;
+document.getElementById("refbtn").onclick=()=>{ if(S.ref){ navigator.clipboard && navigator.clipboard.writeText(S.ref); toast("Referral link copied"); } };
+document.getElementById("reflink").textContent = S.ref || "Open from the bot to get your link";
+document.getElementById("copyref").onclick=()=>{ if(S.ref){ navigator.clipboard && navigator.clipboard.writeText(S.ref); toast("Referral link copied"); } };
+document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="https://t.me/share/url?url="+encodeURIComponent(S.ref)+"&text="+encodeURIComponent("Join AgentForYou Drop and claim your welcome bonus!"); if(tg) tg.openTelegramLink(u); else window.open(u,"_blank"); };
+</script>
+<script>
+// In-app actions: stay inside the mini app, show a notification, refresh state.
+(function(){
+  const API = q.get("api")||"", UID = q.get("uid")||"", SIG = q.get("sig")||"";
+  if (!API || !UID) return;
+  function applyState(s){
+    S.bal=s.bal; S.st=s.st; S.claimed=s.claimed; S.web=s.web; S.uc=s.uc;
+    S.alloc=s.alloc; S.rem=s.rem; S.lvl=s.lvl; S.daily=s.daily; S.acc=s.acc; S.welcome=s.welcome;
+    document.getElementById("bal").textContent = fmt(S.bal+S.st); { const bu=document.getElementById("bal-usdt"); if(bu) bu.textContent="≈ "+fmtUsdtEst(S.bal+S.st)+" USDT"; }
+    document.getElementById("chip").textContent = S.st>0? "+"+S.daily.toFixed(2)+" YAGENT/day" : "+0.00% today";
+    document.getElementById("alloc").textContent = fmtC(S.alloc)+" YAGENT";
+    document.getElementById("rem").textContent = fmtC(S.rem)+" YAGENT";
+    const p = S.alloc>0? Math.min(100,(S.alloc-S.rem)/S.alloc*100):0;
+    document.getElementById("barfill").style.width = p+"%";
+    document.getElementById("ucount").textContent = fmt(S.uc)+" users claimed";
+    document.getElementById("pct").textContent = p.toFixed(0)+"% claimed";
+    document.getElementById("wel").textContent = fmt(S.welcome)+" YAGENT";
+    const wb=document.getElementById("webbtn"), cb=document.getElementById("claimbtn");
+    if (S.claimed){ cb.textContent="✅ Welcome bonus claimed"; cb.disabled=true; cb.classList.remove("pulse"); wb.style.display="none"; }
+    else if (!S.web){ wb.style.display=""; cb.disabled=false; cb.textContent="🎁 Claim welcome bonus"; cb.onclick=()=>toast("Visit the website first, then claim"); }
+    else { wb.style.display="none"; cb.disabled=false; cb.textContent="🎁 Claim welcome bonus"; cb.onclick=()=>act("claim"); }
+    const tiers=[[5000000,"Silver"],[50000000,"Gold"],[250000000,"Platinum"]];
+    let lp=100, lt="Top level reached 🏆";
+    for (const [need,name] of tiers){ if (S.st<need){ lp=Math.min(100,S.st/need*100); lt=fmt(need-S.st)+" YAGENT to "+name; break; } }
+    document.getElementById("a-bal").textContent = fmt(S.bal); { const au=document.getElementById("a-bal-usdt"); if(au) au.textContent="≈ "+fmtUsdtEst(S.bal)+" USDT"; }
+    document.getElementById("a-st").textContent = fmt(S.st);
+    const sr=document.getElementById("a-st-row"); if(sr) sr.style.display = S.st>0? "flex":"none";
+    const at=document.getElementById("a-ton"); if(at) at.textContent = window.tonBalText||"0";
+    const ur=document.getElementById("a-usdt-row"); if(ur) ur.style.display = (S.usdt||0)>0? "flex":"none";
+    const au=document.getElementById("a-usdt"); if(au) au.textContent = Number(S.usdt||0).toFixed(6).replace(/\.?0+$/,"");
+    document.getElementById("s-st").textContent = fmt(S.st);
+    document.getElementById("s-bal").textContent = fmt(S.bal);
+    document.getElementById("s-lvl").textContent = S.lvl;
+    document.getElementById("s-daily").textContent = "+"+S.daily.toFixed(2)+" YAGENT/day";
+    document.getElementById("s-acc").textContent = S.acc.toFixed(2)+" YAGENT";
+    paintStaking();
+    document.getElementById("p-bal").textContent = fmt(S.bal+S.st)+" YAGENT";
+    document.getElementById("p-lvl").textContent = S.lvl;
+    document.getElementById("p-refcount").textContent = fmt(CS.refcount||0);
+    document.getElementById("p-refearn").textContent = fmt(CS.synced_ref||0)+" YAGENT";
+  }
+  window.act = async function(a){
+    try{
+      const r = await fetch(API+"/api/action", {method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({uid:Number(UID), sig:SIG, action:a})});
+      const d = await r.json();
+      if (d.ok){ applyState(d.state); toast(d.message); }
+      else toast("Something went wrong, try again");
+    }catch(e){ toast("Connection problem, try again"); }
+  };
+  fetch(API+"/api/state?uid="+UID+"&sig="+SIG).then(r=>r.json()).then(d=>{ if(d.ok) applyState(d.state); }).catch(()=>{});
+})();
+</script>
+<script>
+// In-app state via Telegram CloudStorage: actions stay in the app with notifications.
+(function(){
+  const store = {
+    get(k, cb){ if (tg && tg.CloudStorage) tg.CloudStorage.getItem(k, (e,v)=>cb(v||null));
+      else { try{ cb(localStorage.getItem(k)); }catch(e){ cb(null); } } },
+    set(k, v){ if (tg && tg.CloudStorage) tg.CloudStorage.setItem(k, v, ()=>{});
+      else { try{ localStorage.setItem(k, v); }catch(e){} } }
+  };
+  const nowS = ()=>Math.floor(Date.now()/1000);
+  const todayWIB = ()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jakarta"}).format(new Date());
+  function resetTapIfNewDay(){ if(!CS) return; if (CS.tap_day===undefined){ CS.tap_day=todayWIB(); return; } if (CS.tap_day!==todayWIB()){ CS.tap_day=todayWIB(); CS.tap_earned=0; save(); } }
+  function tickTapCd(){ const el=document.getElementById("tapreset"); if(!el) return; const remain=86400000-((Date.now()+7*3600*1000)%86400000); const s=Math.floor(remain/1000); const hh=String(Math.floor(s/3600)).padStart(2,"0"),mm=String(Math.floor(s/60)%60).padStart(2,"0"),ss=String(s%60).padStart(2,"0"); el.textContent="Resets in "+hh+":"+mm+":"+ss; }
+  let CS = null;
+  function lvlOf(st){ if(st>=250000000)return["Platinum",0.002]; if(st>=50000000)return["Gold",0.0015]; if(st>=5000000)return["Silver",0.001]; return["Bronze",0.0005]; }
+  function accrued(){ if(!CS||!CS.st) return 0; const [,rate]=lvlOf(CS.st); const start=CS.last_collect||CS.stake_ts||nowS(); return CS.st*rate*Math.max(0,nowS()-start)/86400; }
+  const MINE_CAP=100000000000;
+  const G_T0=Date.now();
+  const PACK_EARN={10:100000,50:550000,100:1200000,500:7000000,1000:15000000};
+  const PACK_DAYS={10:7,50:7,100:15,500:15,1000:30};
+  function activePacks(){ if(!CS||!CS.packs) return []; const n=nowS(); return CS.packs.filter(p=>p.exp>n); }
+  function earnRate(){ if(!CS) return 50000; return (CS.earn_rate||50000)+activePacks().reduce((s,p)=>s+(p.earn||0),0); }
+  function hashNow(){ if(!CS) return 1; return (CS.hash||1)+activePacks().reduce((s,p)=>s+(p.hp||0),0); }
+  function mineAccrued(){ if(!CS) return 0; const start=CS.mine_last||nowS(); return earnRate()*Math.max(0,nowS()-start)/86400; }
+  function paintMineProgress(){ const t=document.getElementById("m-prog-txt"), b=document.getElementById("m-prog-bar"); if(!t||!b) return; const total=Math.min(MINE_CAP,(S.gmined||0)+(Date.now()-G_T0)/1000*Math.max(1,S.uc||1)*50000/86400); const pct=total/MINE_CAP*100; t.textContent=pct.toFixed(4)+"%"; b.style.width=Math.min(100,pct)+"%"; }
+  function save(){ store.set("state_v1", JSON.stringify(CS)); }
+  function addHist(icon,label,amount,cat){ if(!CS) return; CS.hist=CS.hist||[]; CS.hist.unshift({t:Date.now(),icon:icon,label:label,amount:amount,cat:cat||""}); if(CS.hist.length>50) CS.hist.length=50; }
+  let histFilter="all";
+  function histCat(x){ if(x.cat) return x.cat; if(x.icon==="⛏️") return "mining"; if(x.icon==="🎴") return "nft"; if(x.icon==="🛒") return "purchase"; return "staking"; }
+  window.setHistFilter=function(f){ histFilter=f; document.querySelectorAll(".hist-filters button").forEach(b=>b.classList.toggle("act",b.dataset.f===f)); renderHist(); };
+  function renderHist(){
+    const el=document.getElementById("hist-list"); if(!el||!CS) return;
+    const h=(CS.hist||[]).filter(x=>histFilter==="all"||histCat(x)===histFilter);
+    if(!h.length){ el.innerHTML='<div class="muted">No transactions in this category yet.</div>'; return; }
+    el.innerHTML=h.map(x=>{ const d=new Date(x.t);
+      const when=d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" · "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"});
+      return '<div class="hist-row"><div class="hist-ico">'+x.icon+'</div><div class="hist-mid"><div class="hist-label">'+x.label+'</div><div class="hist-time">'+when+'</div></div><div class="hist-amt">'+x.amount+'</div></div>'; }).join("");
+  }
+  function render(){
+    if(!CS) return;
+    const [lv,rate]=lvlOf(CS.st);
+    S.bal=CS.bal; S.st=CS.st; S.claimed=CS.claimed; S.web=CS.web; S.lvl=lv; S.daily=CS.st*rate; S.acc=accrued();
+    document.getElementById("bal").textContent = fmt(S.bal+S.st); { const bu=document.getElementById("bal-usdt"); if(bu) bu.textContent="≈ "+fmtUsdtEst(S.bal+S.st)+" USDT"; }
+    document.getElementById("chip").textContent = S.st>0? "+"+S.daily.toFixed(2)+" YAGENT/day" : "+0.00% today";
+    const wb=document.getElementById("webbtn"), cb=document.getElementById("claimbtn");
+    if (S.claimed){ cb.textContent="✅ Welcome bonus claimed"; cb.disabled=true; cb.classList.remove("pulse"); wb.style.display="none"; }
+    else if (!S.web){ wb.style.display=""; cb.disabled=false; cb.textContent="🎁 Claim welcome bonus"; cb.onclick=()=>toast("Visit the website first, then claim"); }
+    else { wb.style.display="none"; cb.disabled=false; cb.textContent="🎁 Claim welcome bonus"; cb.onclick=()=>act("claim"); }
+    const tiers=[[5000000,"Silver"],[50000000,"Gold"],[250000000,"Platinum"]];
+    let lp=100, lt="Top level reached 🏆";
+    for (const [need,name] of tiers){ if (S.st<need){ lp=Math.min(100,S.st/need*100); lt=fmt(need-S.st)+" YAGENT to "+name; break; } }
+    document.getElementById("a-bal").textContent = fmt(S.bal); { const au=document.getElementById("a-bal-usdt"); if(au) au.textContent="≈ "+fmtUsdtEst(S.bal)+" USDT"; }
+    document.getElementById("a-st").textContent = fmt(S.st);
+    const sr=document.getElementById("a-st-row"); if(sr) sr.style.display = S.st>0? "flex":"none";
+    const at=document.getElementById("a-ton"); if(at) at.textContent = window.tonBalText||"0";
+    const ur=document.getElementById("a-usdt-row"); if(ur) ur.style.display = (S.usdt||0)>0? "flex":"none";
+    const au=document.getElementById("a-usdt"); if(au) au.textContent = Number(S.usdt||0).toFixed(6).replace(/\.?0+$/,"");
+    document.getElementById("s-st").textContent = fmt(S.st);
+    document.getElementById("s-bal").textContent = fmt(S.bal);
+    document.getElementById("s-lvl").textContent = S.lvl;
+    document.getElementById("s-daily").textContent = "+"+S.daily.toFixed(2)+" YAGENT/day";
+    document.getElementById("s-acc").textContent = S.acc.toFixed(2)+" YAGENT";
+    paintStaking();
+    document.getElementById("p-bal").textContent = fmt(S.bal+S.st)+" YAGENT";
+    document.getElementById("p-lvl").textContent = S.lvl;
+    document.getElementById("p-refcount").textContent = fmt(CS.refcount||0);
+    document.getElementById("p-refearn").textContent = fmt(CS.synced_ref||0)+" YAGENT";
+    const sb=document.getElementById("spinbtn"), si=document.getElementById("spininfo");
+    const fs=freeSpins();
+    if (CS.last_spin===todayWIB() && fs<=0){ sb.disabled=true; sb.classList.remove("pulse"); sb.textContent="🎡 Come back tomorrow"; si.textContent="You already spun today. Next spin tomorrow."; }
+    else if (CS.last_spin===todayWIB()){ sb.disabled=false; sb.classList.add("pulse"); sb.textContent="🎡 Free spin ("+fs+")"; si.textContent="Daily spin used. You have "+fs+" free spin(s) from referrals."; }
+    else { sb.disabled=false; sb.classList.add("pulse"); sb.textContent="🎡 Spin now"; si.textContent="1 free spin available today."+(fs>0? " Plus "+fs+" referral free spin(s)." : ""); }
+    resetTapIfNewDay();
+    const te=CS.tap_earned||0;
+    document.getElementById("tapcount").textContent = fmt(te)+" / 10,000 YAGENT";
+    document.getElementById("tapbar").style.width = Math.min(100,te/100)+"%";
+    document.getElementById("tapbtn").style.opacity = te>=10000? .5 : 1;
+    document.getElementById("m-hash").textContent = fmt(hashNow());
+    document.getElementById("m-daily").textContent = fmt(earnRate())+" YAGENT/day";
+    renderNFTs(); renderHist();
+    document.getElementById("m-acc").textContent = mineAccrued().toFixed(2)+" YAGENT";
+    paintMineProgress();
+  }
+  setInterval(()=>{
+    if(!CS) return;
+    if (CS.st){ const e=document.getElementById("s-acc"); if(e) e.textContent = accrued().toFixed(2)+" YAGENT"; }
+    const m=document.getElementById("m-acc"); if(m) m.textContent = mineAccrued().toFixed(2)+" YAGENT"; paintMineProgress();
+  }, 200);
+  window.act = function(a){
+    if(!CS) return;
+    if (a==="task_website"){ CS.web=1; save(); render(); toast("Website task completed ✅ You can now claim the welcome bonus."); }
+    else if (a==="claim"){
+      if (CS.claimed) toast("Welcome bonus already claimed.");
+      else if (!CS.web) toast("Finish all tasks first, then claim the bonus.");
+      else { CS.bal+=S.welcome; CS.claimed=1; save(); render(); toast("🎉 Welcome bonus "+fmt(S.welcome)+" YAGENT added!"); }
+    }
+    else if (a==="stake_all"){
+      if (CS.bal<=0) toast("Your balance is empty, nothing to stake yet.");
+      else { const amt=CS.bal; CS.st+=CS.bal; CS.bal=0; CS.stake_ts=nowS(); CS.last_collect=nowS(); addHist("🔒","Staked",fmt(amt)+" YAGENT","staking"); save(); render(); successPop("Staking Success!", fmt(amt)+" YAGENT staked for 30 days"); }
+    }
+    else if (a==="collect"){
+      const whole=Math.floor(accrued());
+      if (whole>=1){ CS.bal+=whole; CS.last_collect=nowS(); addHist("💰","Staking profit collected","+"+fmt(whole)+" YAGENT","staking"); save(); render(); successPop("Profit Collected!", "+"+fmt(whole)+" YAGENT added to your balance"); }
+      else toast("Profit is still below 1 YAGENT. Minimum collect is 1 YAGENT.");
+    }
+    else if (a==="unstake"){
+      if (CS.st>0 && nowS()>=(CS.stake_ts||0)+30*86400){ const amt=CS.st; CS.bal+=CS.st; CS.st=0; CS.stake_ts=0; CS.last_collect=0; addHist("🔓","Unstaked",fmt(amt)+" YAGENT","staking"); save(); render(); toast("✅ YAGENT returned to your balance."); }
+      else toast("No matured staking yet.");
+    }
+  };
+  const track=document.getElementById("slide-track");
+  const PRIZES=[["50K",50000],["1M",1000000],["2M",2000000],["5M",5000000],["10M",10000000]];
+  const TILE_W=102;
+  if(track){ for(let rep=0;rep<12;rep++){ PRIZES.forEach(([t])=>{ const d=document.createElement("div"); d.className="slide-tile"; d.innerHTML=t+"<small>YAGENT</small>"; track.appendChild(d); }); } }
+  function slideTo(idx,animate){ if(!track) return; const wrap=track.parentElement; const center=wrap.clientWidth/2-46; const x=center-idx*TILE_W; track.style.transition=animate?"transform 4.4s cubic-bezier(.12,.8,.08,1)":"none"; track.style.transform="translateX("+x+"px)"; }
+  requestAnimationFrame(()=>slideTo(2,false));
+  let spinning=false;
+  function freeSpins(){ return Math.max(0,(CS&&CS.refcount||0)-(CS&&CS.free_spins_used||0)); }
+  function spin(){
+    if(!CS||spinning) return;
+    const useFree = CS.last_spin===todayWIB();
+    if (useFree && freeSpins()<=0){ toast("Already spun today. Come back tomorrow!"); return; }
+    spinning=true;
+    const r=Math.random();
+    let pi; if (r<0.60) pi=0; else if (r<0.85) pi=1; else if (r<0.95) pi=2; else if (r<0.99) pi=3; else pi=4;
+    const [label,prize]=PRIZES[pi];
+    const target=40+pi;
+    track.querySelectorAll(".slide-tile.win").forEach(e=>e.classList.remove("win"));
+    slideTo(2,false); void track.offsetWidth; slideTo(target,true);
+    document.getElementById("spinbtn").disabled=true;
+    setTimeout(()=>{
+      spinning=false;
+      const tile=track.children[target]; if(tile) tile.classList.add("win");
+      CS.bal+=prize; if (useFree) CS.free_spins_used=(CS.free_spins_used||0)+1; else CS.last_spin=todayWIB(); save(); render();
+      successPop("You Won!", "+"+label+" YAGENT added to your balance");
+    }, 4600);
+  }
+  document.getElementById("spinbtn").onclick=spin;
+  const CD_TARGET=new Date("2027-02-06T00:00:00+07:00").getTime();
+  function tickCd(){ const d=document.getElementById("cd-days"),c=document.getElementById("cd-clock"); if(!d||!c) return; const diff=CD_TARGET-Date.now(); if(diff<=0){ d.textContent="LAUNCHED"; c.textContent="🚀"; return; } const days=Math.ceil(diff/86400000); const s=Math.floor(diff/1000); const hh=String(Math.floor(s/3600)%24).padStart(2,"0"),mm=String(Math.floor(s/60)%60).padStart(2,"0"),ss=String(s%60).padStart(2,"0"); d.textContent=days+(days===1?" DAY":" DAYS"); c.textContent=hh+":"+mm+":"+ss; }
+  tickCd(); setInterval(tickCd,1000);
+  tickTapCd(); setInterval(tickTapCd,1000);
+  document.addEventListener("contextmenu",e=>{ if(e.target && e.target.tagName==="IMG") e.preventDefault(); });
+  document.querySelectorAll("img").forEach(i=>{ i.draggable=false; });
+  document.getElementById("tapbtn").onclick=function(){
+    if(!CS) return;
+    resetTapIfNewDay();
+    CS.tap_earned=CS.tap_earned||0;
+    if (CS.tap_earned>=10000){ toast("Tap limit reached: 10,000 YAGENT"); return; }
+    CS.tap_earned+=1; CS.bal+=1; save(); render();
+    const f=document.createElement("div"); f.className="tap-float"; f.textContent="+1";
+    document.querySelector(".tap-wrap").appendChild(f); setTimeout(()=>f.remove(),800);
+  };
+  window.mineCollect = function(){
+    if(!CS) return;
+    const whole=Math.floor(mineAccrued());
+    if (whole>=1){ CS.bal+=whole; CS.mined_total=(CS.mined_total||0)+whole; CS.mine_last=nowS(); addHist("⛏️","Mining collected","+"+fmt(whole)+" YAGENT","mining"); save(); render(); successPop("Mining Collected!", "+"+fmt(whole)+" YAGENT added to your balance"); }
+    else toast("Mined amount is still below 1 YAGENT. Keep mining!");
+  };
+  const TON_RECIPIENT = "UQC3w7H74maV3aDvxIhD3DVLuPM1FTtqNUb2zyeAUiZ5gsRp";
+  try{
+    window.tonUI = new TON_CONNECT_UI.TonConnectUI({manifestUrl: location.origin+"/tonconnect-manifest.json", buttonRootId:"ton-connect",
+      actionsConfiguration:{twaReturnUrl:"https://t.me/theagentyoubot"}});
+    window.tonUI.onStatusChange(w=>{
+      const e=document.getElementById("ton-wallet");
+      if(e) e.textContent = w? "GRAM wallet: "+w.account.address.slice(0,6)+"…"+w.account.address.slice(-4) : "GRAM wallet: not connected";
+      if (w){
+        fetch("https://tonapi.io/v2/accounts/"+w.account.address).then(r=>r.json()).then(d=>{
+          if(d && d.balance!==undefined){ window.tonBalText=(Number(d.balance)/1e9).toFixed(4).replace(/\.?0+$/,""); if(typeof render==="function") render(); }
+        }).catch(()=>{});
+      } else { window.tonBalText="0"; if(typeof render==="function") render(); }
+    });
+  }catch(e){}
+  window.zoomNft=function(src){ const z=document.getElementById("nft-zoom"), im=document.getElementById("nft-zoom-img"); if(z&&im){ im.src=src; z.classList.add("open"); } };
+  window.closeZoom=function(){ const z=document.getElementById("nft-zoom"); if(z) z.classList.remove("open"); };
+  const NFT_TIERS=[
+    {key:"common",name:"Common",prize:2000000,odds:77,img:"nft-common.jpg"},
+    {key:"rare",name:"Rare",prize:10000000,odds:15,img:"nft-rare.jpg"},
+    {key:"epic",name:"Epic",prize:50000000,odds:6,img:"nft-epic.jpg"},
+    {key:"legendary",name:"Legendary",prize:500000000,odds:2,img:"nft-legendary.jpg"}];
+  function renderNFTs(){
+    if(!CS) return;
+    const counts=CS.nft_counts||{};
+    NFT_TIERS.forEach(t=>{ const el=document.getElementById("nft-count-"+t.key); if(el) el.textContent=counts[t.key]||0; });
+    const b=document.getElementById("nft-draw-btn"), info=document.getElementById("nft-info");
+    if(b){ b.textContent = CS.nft_free_used? "🎴 Draw · 1 GRAM" : "🎁 Free Draw"; }
+    if(info){ info.textContent = CS.nft_free_used? "Each draw costs 1 GRAM." : "Your first draw is free!"; }
+    renderBurn();
+  }
+  function renderBurn(){
+    const el=document.getElementById("burn-list"); if(!el||!CS) return;
+    const counts=CS.nft_counts||{};
+    const owned=NFT_TIERS.filter(t=>(counts[t.key]||0)>0);
+    if(!owned.length){ el.innerHTML='<div class="muted">No NFT to burn yet.</div>'; return; }
+    el.innerHTML=owned.map(t=>'<div class="wd-row"><img src="'+t.img+'" alt="'+t.name+'"><div style="flex:1"><div style="font-weight:800;font-size:14px">'+t.name+' NFT ×'+(counts[t.key]||0)+'</div><div class="muted" style="margin:0;font-size:12px">Burn for '+fmt(t.prize)+' YAGENT</div></div><button class="btn" style="width:auto;margin:0;padding:9px 14px;font-size:13px" onclick="burnNft(\''+t.key+'\')">🔥 Burn</button></div>').join("");
+  }
+  window.burnNft=function(key){
+    if(!CS) return;
+    const t=NFT_TIERS.find(x=>x.key===key); if(!t) return;
+    CS.nft_counts=CS.nft_counts||{};
+    if((CS.nft_counts[key]||0)<1){ toast("You do not own this NFT"); return; }
+    CS.nft_counts[key]--; CS.bal+=t.prize;
+    addHist("🔥",t.name+" NFT burned","+"+fmt(t.prize)+" YAGENT","nft"); save(); render();
+    successPop("NFT Burned!", "+"+fmt(t.prize)+" YAGENT added to your balance");
+  };
+  async function doNftDraw(){
+    let roll=Math.random()*100, tier=NFT_TIERS[0];
+    for(const t of NFT_TIERS){ if(roll<t.odds){ tier=t; break; } roll-=t.odds; }
+    const r=document.getElementById("nft-result"), b=document.getElementById("nft-draw-btn");
+    if(b) b.disabled=true;
+    if(r){ let i=0; r.innerHTML='<img class="nft-flip" src="'+NFT_TIERS[0].img+'" alt="Drawing"><div style="font-weight:800;margin-top:6px">Drawing...</div>';
+      const iv=setInterval(()=>{ i++; const im=r.querySelector("img"); if(im) im.src=NFT_TIERS[i%NFT_TIERS.length].img; },110);
+      await new Promise(res=>setTimeout(res,1400)); clearInterval(iv); }
+    CS.nft_counts=CS.nft_counts||{}; CS.nft_counts[tier.key]=(CS.nft_counts[tier.key]||0)+1;
+    addHist("🎴",tier.name+" NFT draw","Burn for "+fmt(tier.prize)+" YAGENT","nft"); save(); render();
+    if(r) r.innerHTML='<div onclick="zoomNft(\''+tier.img+'\')"><img class="nft-reveal" src="'+tier.img+'" alt="'+tier.name+' NFT"></div><div style="font-weight:800;margin-top:6px">'+tier.name+' NFT · Burn for '+fmt(tier.prize)+' YAGENT</div>';
+    if(b) b.disabled=false;
+    successPop(tier.name+" NFT!", "Burn it to get "+fmt(tier.prize)+" YAGENT");
+  }
+  let selectedWithdraw="";
+  window.openWithdraw=function(){
+    const p=document.getElementById("withdraw-panel"), list=document.getElementById("withdraw-list");
+    if(!p||!list||!CS) return;
+    p.style.display = p.style.display==="none" ? "block" : "none";
+    if(p.style.display==="none") return;
+    const counts=CS.nft_counts||{};
+    const owned=NFT_TIERS.filter(t=>(counts[t.key]||0)>0);
+    if(!owned.length){ list.innerHTML='<div class="muted">You do not own any NFT yet. Draw one first.</div>'; return; }
+    if(!owned.some(t=>t.key===selectedWithdraw)) selectedWithdraw=owned[0].key;
+    list.innerHTML=owned.map(t=>'<div class="wd-row'+(t.key===selectedWithdraw?" sel":"")+'" onclick="selectWithdraw(\''+t.key+'\')"><img src="'+t.img+'" alt="'+t.name+'"><div style="flex:1"><div style="font-weight:800;font-size:14px">'+t.name+' NFT</div><div class="muted" style="margin:0;font-size:12px">Owned: '+(counts[t.key]||0)+'</div></div><div style="font-size:18px">'+(t.key===selectedWithdraw?"✅":"⚪")+'</div></div>').join("");
+  };
+  window.selectWithdraw=function(key){ selectedWithdraw=key; const p=document.getElementById("withdraw-panel"); if(p) p.style.display="none"; openWithdraw(); };
+  window.confirmWithdraw=function(){
+    if(!selectedWithdraw){ toast("Select an NFT first"); return; }
+    const t=NFT_TIERS.find(x=>x.key===selectedWithdraw);
+    toast((t?t.name:"NFT")+" withdraw: Coming Soon");
+  };
+  window.nftDraw = async function(){
+    if(!CS) return;
+    if(!CS.nft_free_used){ CS.nft_free_used=1; doNftDraw(); return; }
+    if (!window.tonUI || !window.tonUI.wallet){ toast("Connect your GRAM wallet first"); if(window.tonUI) window.tonUI.openModal(); return; }
+    if (!TON_RECIPIENT){ toast("GRAM payments are not active yet"); return; }
+    try{
+      await window.tonUI.sendTransaction({validUntil: Math.floor(Date.now()/1000)+300,
+        messages:[{address: TON_RECIPIENT, amount: "1000000000"}]});
+      doNftDraw();
+    }catch(e){ toast("GRAM payment cancelled or failed"); }
+  };
+  window.buyHash = async function(hp){
+    if(!CS) return;
+    const price=hp*0.05;
+    if (!window.tonUI || !window.tonUI.wallet){ toast("Connect your GRAM wallet first"); if(window.tonUI) window.tonUI.openModal(); return; }
+    if (!TON_RECIPIENT){ toast("GRAM payments are not active yet"); return; }
+    try{
+      await window.tonUI.sendTransaction({validUntil: Math.floor(Date.now()/1000)+300,
+        messages:[{address: TON_RECIPIENT, amount: String(Math.round(price*1e9))}]});
+      const bonus = price>=5 ? Math.floor(hp*0.5) : 0;
+      if(!CS.packs) CS.packs=[]; CS.packs.push({hp:hp+bonus, earn:PACK_EARN[hp]||0, exp:nowS()+(PACK_DAYS[hp]||7)*86400}); addHist("🛒","Hash power +"+(hp+bonus)+" GH/s",price+" GRAM","purchase"); save(); render();
+      successPop("Hash Power Added!", "+"+(hp+bonus)+" GH/s"+(bonus? " (incl. +"+bonus+" bonus)" : "")+" · +"+fmt(PACK_EARN[hp]||0)+" YAGENT/day for "+(PACK_DAYS[hp]||7)+" days");
+    }catch(e){ toast("GRAM payment cancelled or failed"); }
+  };
+  window.openSwap = function(){
+    if(!CS) return;
+    document.getElementById("swap-modal").classList.add("open");
+    document.getElementById("swap-bal").textContent = fmt(CS.bal)+" YAGENT";
+    document.getElementById("swap-usdt-bal").textContent = fmtUsdt(CS.usdt||0)+" USDT";
+    swapCalc();
+  };
+  window.closeSwap = function(){ document.getElementById("swap-modal").classList.remove("open"); };
+  function fmtUsdt(n){ return Number(n).toFixed(6).replace(/\.?0+$/,""); }
+  window.swapCalc = function(){
+    const v=parseFloat(document.getElementById("swap-in").value)||0;
+    document.getElementById("swap-out").textContent = fmtUsdt(v/400000)+" USDT";
+  };
+  window.swapMax = function(){ if(!CS) return; document.getElementById("swap-in").value=CS.bal; swapCalc(); };
+  window.doSwap = function(){
+    if(!CS) return;
+    const v=Math.floor(parseFloat(document.getElementById("swap-in").value)||0);
+    if (v<1){ toast("Enter a YAGENT amount to swap"); return; }
+    if (v>CS.bal){ toast("Insufficient YAGENT balance"); return; }
+    const usdt=v/400000;
+    CS.bal-=v; CS.usdt=(CS.usdt||0)+usdt; save(); render();
+    document.getElementById("swap-bal").textContent = fmt(CS.bal)+" YAGENT";
+    document.getElementById("swap-usdt-bal").textContent = fmtUsdt(CS.usdt)+" USDT";
+    toast("⇄ Swapped "+fmt(v)+" YAGENT → "+fmtUsdt(usdt)+" USDT");
+  };
+  window.openSend = function(){
+    if(!CS) return;
+    document.getElementById("send-modal").classList.add("open");
+    document.getElementById("send-bal").textContent = fmt(CS.bal)+" YAGENT";
+    sendAddrCheck();
+  };
+  window.closeSend = function(){ document.getElementById("send-modal").classList.remove("open"); };
+  window.sendMax = function(){ if(!CS) return; document.getElementById("send-amt").value=CS.bal; };
+  window.sendAddrCheck = function(){
+    const a=document.getElementById("send-addr").value.trim();
+    const h=document.getElementById("send-addr-hint");
+    if (/^0x[0-9a-fA-F]{40}$/.test(a)){ h.textContent="✓ Valid BSC address"; h.classList.add("ok"); }
+    else { h.textContent="Enter a valid BSC address (0x + 40 characters)"; h.classList.remove("ok"); }
+  };
+  window.stakePct = function(p){ if(!CS) return; document.getElementById("stake-amt").value=Math.floor(CS.bal*p/100); };
+  window.stakeAmt = function(){
+    if(!CS) return;
+    const amt=Math.floor(parseFloat(document.getElementById("stake-amt").value)||0);
+    if (amt<1){ toast("Enter a YAGENT amount to stake"); return; }
+    if (amt>CS.bal){ toast("Insufficient YAGENT balance"); return; }
+    const acc=Math.floor(accrued());
+    if (acc>=1) CS.bal+=acc;
+    CS.bal-=amt; CS.st+=amt;
+    if (!CS.stake_ts) CS.stake_ts=nowS();
+    CS.last_collect=nowS(); addHist("🔒","Staked",fmt(amt)+" YAGENT","staking"); save(); render();
+    successPop("Staking Success!", fmt(amt)+" YAGENT staked for 30 days");
+  };
+  store.get("state_v1", v=>{
+    if (v){ try{ CS=JSON.parse(v); }catch(e){ CS=null; } }
+    if (!CS){ CS={bal:S.bal, st:S.st, claimed:S.claimed, web:S.web,
+      stake_ts:num("stake_ts"), last_collect:num("last_collect"), last_spin:"", synced_ref:num("refbonus")}; }
+    if (CS.tap_earned===undefined) CS.tap_earned=0;
+    if (CS.hash===undefined) CS.hash=1;
+    if (CS.earn_rate===undefined) CS.earn_rate=(CS.hash||1)*50000;
+    if (CS.packs===undefined) CS.packs=[];
+    if (!CS.mine_last) CS.mine_last=nowS();
+    if (CS.usdt===undefined) CS.usdt=0;
+    if (CS.free_spins_used===undefined) CS.free_spins_used=0;
+    if (CS.mined_total===undefined) CS.mined_total=0;
+    const rb=num("refbonus");
+    if (rb>CS.synced_ref){ CS.bal+=rb-CS.synced_ref; CS.synced_ref=rb; }
+    const rc=num("refcount"); if (rc>(CS.refcount||0)) CS.refcount=rc;
+    save(); render();
+  });
+})();
+</script>
+</body>
+</html>

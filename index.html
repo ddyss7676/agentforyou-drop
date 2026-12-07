@@ -354,15 +354,15 @@
       <button class="btn pulse" id="claimbtn">🎁 Claim welcome bonus</button>
     </div>
     <div class="card">
-      <div class="air-title">🎡 Daily Spin</div>
-      <div class="air-sub">One free spin every day · bigger prizes are rarer</div>
+      <div class="air-title">🎡 Lucky Spin</div>
+      <div class="air-sub">First spin free · Invite 2 friends for another spin</div>
       <div class="slide-wrap"><div class="slide-marker"></div><div class="slide-track" id="slide-track"></div></div>
       <button class="btn pulse" id="spinbtn">🎡 Spin now</button>
       <div class="muted" id="spininfo" style="text-align:center"></div>
     </div>
     <div class="card">
       <div style="font-size:19px;font-weight:800">👥 Referral</div>
-      <div class="muted">Invite friends and earn <b style="color:#b45309">500,000 YAGENT + 1 free Daily Spin</b> for every friend who joins.</div>
+      <div class="muted">Invite friends and earn <b style="color:#b45309">500,000 YAGENT</b> for every friend who joins. Invite <b style="color:#b45309">2 friends</b> to earn a free Spin.</div>
       <div class="air-box" style="margin-top:12px;word-break:break-all;font-size:13px;color:#ddd6fe" id="reflink">—</div>
       <button class="btn" id="copyref">📋 Copy referral link</button>
       <button class="btn ghost" id="shareref">✈️ Share with friends</button>
@@ -718,10 +718,9 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     document.getElementById("p-refcount").textContent = fmt(CS.refcount||0);
     document.getElementById("p-refearn").textContent = fmt(CS.synced_ref||0)+" YAGENT";
     const sb=document.getElementById("spinbtn"), si=document.getElementById("spininfo");
-    const fs=freeSpins();
-    if (CS.last_spin===todayWIB() && fs<=0){ sb.disabled=true; sb.classList.remove("pulse"); sb.textContent="🎡 Come back tomorrow"; si.textContent="You already spun today. Next spin tomorrow."; }
-    else if (CS.last_spin===todayWIB()){ sb.disabled=false; sb.classList.add("pulse"); sb.textContent="🎡 Free spin ("+fs+")"; si.textContent="Daily spin used. You have "+fs+" free spin(s) from referrals."; }
-    else { sb.disabled=false; sb.classList.add("pulse"); sb.textContent="🎡 Spin now"; si.textContent="1 free spin available today."+(fs>0? " Plus "+fs+" referral free spin(s)." : ""); }
+    const sl=spinsLeft();
+    if (sl<=0){ sb.disabled=true; sb.classList.remove("pulse"); sb.textContent="🎡 Invite 2 friends for a spin"; const need=2-((CS.refcount||0)%2); si.textContent="Invites: "+(CS.refcount||0)+" · "+need+" more invite"+(need>1?"s":"")+" for your next spin."; }
+    else { sb.disabled=false; sb.classList.add("pulse"); sb.textContent="🎡 Spin now ("+sl+" left)"; si.textContent=(CS.spins_used||0)===0 ? "Your first spin is free!" : "You have "+sl+" spin"+(sl>1?"s":"")+" left · Invite 2 friends for another spin."; }
     resetTapIfNewDay();
     const te=CS.tap_earned||0;
     document.getElementById("tapcount").textContent = fmt(te)+" / 10,000 YAGENT";
@@ -767,11 +766,11 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   function slideTo(idx,animate){ if(!track) return; const wrap=track.parentElement; const center=wrap.clientWidth/2-46; const x=center-idx*TILE_W; track.style.transition=animate?"transform 4.4s cubic-bezier(.12,.8,.08,1)":"none"; track.style.transform="translateX("+x+"px)"; }
   requestAnimationFrame(()=>slideTo(2,false));
   let spinning=false;
-  function freeSpins(){ return Math.max(0,(CS&&CS.refcount||0)-(CS&&CS.free_spins_used||0)); }
+  function spinsEarned(){ return 1+Math.floor((CS&&CS.refcount||0)/2); }
+  function spinsLeft(){ return Math.max(0,spinsEarned()-(CS&&CS.spins_used||0)); }
   function spin(){
     if(!CS||spinning) return;
-    const useFree = CS.last_spin===todayWIB();
-    if (useFree && freeSpins()<=0){ toast("Already spun today. Come back tomorrow!"); return; }
+    if (spinsLeft()<=0){ toast("Invite 2 friends to earn another spin!"); return; }
     spinning=true;
     const r=Math.random();
     let pi; if (r<0.60) pi=0; else if (r<0.85) pi=1; else if (r<0.95) pi=2; else if (r<0.99) pi=3; else pi=4;
@@ -783,7 +782,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     setTimeout(()=>{
       spinning=false;
       const tile=track.children[target]; if(tile) tile.classList.add("win");
-      CS.bal+=prize; if (useFree) CS.free_spins_used=(CS.free_spins_used||0)+1; else CS.last_spin=todayWIB(); save(); render();
+      CS.bal+=prize; CS.spins_used=(CS.spins_used||0)+1; save(); render();
       successPop("You Won!", "+"+label+" YAGENT added to your balance");
     }, 4600);
   }
@@ -973,7 +972,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     if (CS.packs===undefined) CS.packs=[];
     if (!CS.mine_last) CS.mine_last=nowS();
     if (CS.usdt===undefined) CS.usdt=0;
-    if (CS.free_spins_used===undefined) CS.free_spins_used=0;
+    if (CS.spins_used===undefined) CS.spins_used=(CS.last_spin?1:0)+(CS.free_spins_used||0);
     if (CS.mined_total===undefined) CS.mined_total=0;
     const rb=num("refbonus");
     if (rb>CS.synced_ref){ CS.bal+=rb-CS.synced_ref; CS.synced_ref=rb; }

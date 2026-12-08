@@ -1509,7 +1509,10 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       if(mig) await ledger("migrate",{mig:mig});
       else await ledger("state");
     }
-    catch(e){ document.getElementById("bal").textContent="0"; }
+    catch(e){ document.getElementById("bal").textContent="0";
+      if (LOGGED_IN){ const b=document.getElementById("tg-banner");
+        if(b){ b.style.display="block";
+          b.innerHTML="Balance failed to load: "+(e&&e.message?e.message:e)+"<br>Please screenshot this message."; } } }
   });
 })();
 </script>

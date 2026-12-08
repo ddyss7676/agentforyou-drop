@@ -933,7 +933,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     if (whole>=1){ CS.bal+=whole; CS.mined_total=(CS.mined_total||0)+whole; CS.mine_last=nowS(); addHist("⛏️","Mining collected","+"+fmt(whole)+" YAGENT","mining"); save(); render(); successPop("Mining Collected!", "+"+fmt(whole)+" YAGENT added to your balance"); }
     else toast("Mined amount is still below 1 YAGENT. Keep mining!");
   };
-  const JETTON_MASTER = ""; // YAGENT Jetton master address on TON — fill in after creating the Jetton at minter.ton.org
+  const JETTON_MASTER = "EQDBFN--g9q7DbMAtg7vkUKnkMDXXKR8RRjr8PSXv8SU4TeN"; // YAGENT Jetton master address on TON — fill in after creating the Jetton at minter.ton.org
   const TON_RECIPIENT = "UQC3w7H74maV3aDvxIhD3DVLuPM1FTtqNUb2zyeAUiZ5gsRp";
   try{
     window.tonUI = new TON_CONNECT_UI.TonConnectUI({manifestUrl: location.origin+"/tonconnect-manifest.json", buttonRootId:"ton-connect",

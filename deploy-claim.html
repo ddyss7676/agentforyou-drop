@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Deploy YAGENT Claim</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tonconnect/ui@2/dist/tonconnect-ui.min.js"></script>
+  <style>
+    :root { color-scheme: dark; --bg:#120826; --card:#241447; --card2:#2e1a5a; --text:#f5f3ff; --muted:#c4b5fd; --accent:#8b5cf6; --accent2:#f59e0b; --ok:#34d399; --bad:#fb7185; --border:rgba(196,181,253,.25); }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif; background:radial-gradient(circle at top,#3b1470 0,var(--bg) 55%); color:var(--text); }
+    main { width:min(920px,100%); margin:0 auto; padding:28px 16px 48px; }
+    h1 { margin:0 0 8px; font-size:clamp(28px,5vw,44px); line-height:1.05; }
+    h2 { margin:0 0 10px; font-size:20px; }
+    p { color:var(--muted); line-height:1.55; }
+    .card { background:linear-gradient(180deg,var(--card2),var(--card)); border:1px solid var(--border); border-radius:20px; padding:20px; margin:16px 0; box-shadow:0 18px 50px rgba(0,0,0,.28); }
+    .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px; }
+    .stat { background:rgba(255,255,255,.06); border:1px solid var(--border); border-radius:14px; padding:12px; min-height:76px; }
+    .label { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.06em; margin-bottom:6px; }
+    .value { font-weight:700; overflow-wrap:anywhere; }
+    code { overflow-wrap:anywhere; color:#fff; }
+    button { border:0; border-radius:999px; padding:12px 18px; font-weight:800; cursor:pointer; background:var(--accent); color:white; }
+    button.secondary { background:rgba(255,255,255,.12); color:var(--text); border:1px solid var(--border); }
+    button:disabled { opacity:.45; cursor:not-allowed; }
+    input { width:100%; border-radius:12px; border:1px solid var(--border); background:rgba(0,0,0,.25); color:var(--text); padding:12px 14px; font-size:16px; font-weight:700; }
+    .presets { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0; }
+    .presets button { padding:8px 12px; font-size:13px; }
+    .warn { border-left:4px solid var(--accent2); padding-left:12px; }
+    .ok { color:var(--ok); } .bad { color:var(--bad); }
+    #log { white-space:pre-wrap; background:rgba(0,0,0,.35); border:1px solid var(--border); border-radius:14px; padding:14px; min-height:120px; max-height:320px; overflow:auto; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:13px; line-height:1.5; }
+    a { color:#ddd6fe; }
+    .small { font-size:13px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Deploy YAGENT Claim</h1>
+  <p>Halaman ini menyiapkan tiga transaksi untuk kontrak claim YAGENT. Kamu tetap tanda tangan sendiri di wallet; halaman ini tidak pernah meminta mnemonic atau private key.</p>
+
+  <section class="card warn">
+    <h2>Hubungkan wallet admin ini</h2>
+    <p><code>UQDJOCHOsRM8120NFxy-Ff3-XPZwimBkXLj6aZuGVthX7xOj</code></p>
+    <p class="small">Kontrak belum diaudit. Isi dana bertahap, mulai dari jumlah yang siap kamu bayarkan sebagai hadiah.</p>
+    <div class="row">
+      <div id="ton-connect"></div>
+      <button class="secondary" id="refreshBtn" type="button">Refresh status</button>
+    </div>
+    <p id="walletStatus">Wallet belum terhubung.</p>
+  </section>
+
+  <section class="card">
+    <h2>Status on-chain</h2>
+    <div class="grid">
+      <div class="stat"><div class="label">Kontrak claim</div><div class="value"><code>EQCYQXD-E7dyJ52aPV5R89E2L7tpgL1HNGLUvt3nQhDeTMMK</code></div><div id="contractStatus">Memeriksa…</div></div>
+      <div class="stat"><div class="label">Saldo YAGENT kontrak</div><div class="value" id="contractYagent">Memeriksa…</div><div class="small" id="contractJettonWallet">Wallet Jetton kontrak: belum diketahui</div></div>
+      <div class="stat"><div class="label">Saldo YAGENT admin</div><div class="value" id="adminYagent">Memeriksa…</div><div class="small">Jetton master: <code>EQDBFN--g9q7DbMAtg7vkUKnkMDXXKR8RRjr8PSXv8SU4TeN</code></div></div>
+    </div>
+    <p class="small"><a href="https://tonscan.org/address/EQCYQXD-E7dyJ52aPV5R89E2L7tpgL1HNGLUvt3nQhDeTMMK" target="_blank" rel="noreferrer">Lihat kontrak di Tonscan</a></p>
+  </section>
+
+  <section class="card">
+    <h2>1. Deploy kontrak</h2>
+    <p>Mengirim 1 TON ke alamat kontrak dengan init kontrak claim. Periksa alamat tujuan di wallet sebelum menyetujui.</p>
+    <button id="deployBtn" type="button" disabled>Deploy kontrak · 1 TON</button>
+  </section>
+
+  <section class="card">
+    <h2>2. Isi dana YAGENT</h2>
+    <p>Jumlah ini dikirim dari wallet admin ke kontrak claim sebagai dana hadiah. Transaksi melampirkan 0,1 TON untuk gas; kelebihan gas kembali ke wallet admin.</p>
+    <label class="label" for="fundAmount">Jumlah YAGENT (bilangan bulat)</label>
+    <input id="fundAmount" inputmode="numeric" autocomplete="off" value="100000000">
+    <div class="presets">
+      <button class="secondary" type="button" data-amount="10000000">10 juta</button>
+      <button class="secondary" type="button" data-amount="100000000">100 juta</button>
+      <button class="secondary" type="button" data-amount="1000000000">1 miliar</button>
+      <button class="secondary" type="button" data-amount="10000000000">10 miliar</button>
+    </div>
+    <button id="fundBtn" type="button" disabled>Kirim dana YAGENT</button>
+  </section>
+
+  <section class="card">
+    <h2>3. Aktifkan wallet Jetton kontrak</h2>
+    <p>Setelah dana masuk, halaman ini membaca alamat wallet Jetton kontrak dari TonAPI lalu mengirim <code>SetJettonWallet</code> dari wallet admin. Langkah ini wajib sebelum klaim bisa dibayar.</p>
+    <button id="setWalletBtn" type="button" disabled>Aktifkan wallet Jetton</button>
+  </section>
+
+  <section class="card">
+    <h2>Log</h2>
+    <div id="log">Siap.</div>
+  </section>
+</main>
+
+<script type="module">
+import { Address, beginCell, toNano } from 'https://cdn.jsdelivr.net/npm/@ton/core@0.63.1/+esm';
+
+const CONTRACT = 'EQCYQXD-E7dyJ52aPV5R89E2L7tpgL1HNGLUvt3nQhDeTMMK';
+const CONTRACT_RAW = '0:984170fe13b772279d9a3d5e51f3d1362fbb6980bd473462d4bedde74210de4c';
+const ADMIN_RAW = '0:c93821ceb1133cd76d0d171cbe15fdfe5cf6708a60645cb8fa699b8656d857ef';
+const ADMIN_FRIENDLY = 'UQDJOCHOsRM8120NFxy-Ff3-XPZwimBkXLj6aZuGVthX7xOj';
+const JETTON_MASTER = 'EQDBFN--g9q7DbMAtg7vkUKnkMDXXKR8RRjr8PSXv8SU4TeN';
+const ADMIN_JETTON_WALLET_FALLBACK = 'EQDJlFWHzW78ESzQ6pCPpQCrs3AS81VY6v5uPBBViGT7unef';
+const STATE_INIT_BOC = 'te6cckECLgEACegAAgE0AS0CKP8Ajoj0pBP0vPLIC+1TIOMD7UPZAhwCAnEDCwIBIAQGAbe47a7UTQ0gABjjb6QIEBAdcA+kDUAdDXLAGRbZP6QAHiAdIAgQEB1wD0BIEBAdcA1DDQgQEB1wAwEGkQaBBnbBmOFPpAgQEB1wD6QFUgA9FYbXBwbVMR4ts8bJGAUAAigCAUgHCQG3szh7UTQ0gABjjb6QIEBAdcA+kDUAdDXLAGRbZP6QAHiAdIAgQEB1wD0BIEBAdcA1DDQgQEB1wAwEGkQaBBnbBmOFPpAgQEB1wD6QFUgA9FYbXBwbVMR4ts8bJGAIAAImAbux8TtRNDSAAGONvpAgQEB1wD6QNQB0NcsAZFtk/pAAeIB0gCBAQHXAPQEgQEB1wDUMNCBAQHXADAQaRBoEGdsGY4U+kCBAQHXAPpAVSAD0VhtcHBtUxHiVQjbPGyRgCgEE2zwhAgEgDBECASANDwG3tqVdqJoaQAAxxt9IECAgOuAfSBqAOhrlgDItsn9IADxAOkAQICA64B6AkCAgOuAahhoQICA64AYCDSINAgztgzHCn0gQICA64B9ICqQAeisNrg4NqmI8W2eNkjAOAAIlAbe1oB2omhpAADHG30gQICA64B9IGoA6GuWAMi2yf0gAPEA6QBAgIDrgHoCQICA64BqGGhAgIDrgBgINIg0CDO2DMcKfSBAgIDrgH0gKpAB6Kw2uDg2qYjxbZ42SMBAAAiECASASFAG3tuQdqJoaQAAxxt9IECAgOuAfSBqAOhrlgDItsn9IADxAOkAQICA64B6AkCAgOuAahhoQICA64AYCDSINAgztgzHCn0gQICA64B9ICqQAeisNrg4NqmI8W2eNkjATAAIjAgEgFRoCASAWGAG3rjJ2omhpAADHG30gQICA64B9IGoA6GuWAMi2yf0gAPEA6QBAgIDrgHoCQICA64BqGGhAgIDrgBgINIg0CDO2DMcKfSBAgIDrgH0gKpAB6Kw2uDg2qYjxbZ42SMAXAAInAbeub3aiaGkAAMcbfSBAgIDrgH0gagDoa5YAyLbJ/SAA8QDpAECAgOuAegJAgIDrgGoYaECAgOuAGAg0iDQIM7YMxwp9IECAgOuAfSAqkAHorDa4ODapiPFtnjZIwBkAAiQBt7KVu1E0NIAAY42+kCBAQHXAPpA1AHQ1ywBkW2T+kAB4gHSAIEBAdcA9ASBAQHXANQw0IEBAdcAMBBpEGgQZ2wZjhT6QIEBAdcA+kBVIAPRWG1wcG1TEeLbPGyRgGwACIAP0MAHQctch0gDSAPpAIRA0UGZvBPhhAvhi7UTQ0gABjjb6QIEBAdcA+kDUAdDXLAGRbZP6QAHiAdIAgQEB1wD0BIEBAdcA1DDQgQEB1wAwEGkQaBBnbBmOFPpAgQEB1wD6QFUgA9FYbXBwbVMR4grjAnAp10kgwh/jACEdHh8AhjgQaFUVyH8BygBVgFCJzhaBAQHPABTOyFADIG6UMM+EgJIBzuLKABKBAQHPABL0ABKBAQHPAALIgQEBzwASzc3J7VQADDEp1wsfAQT4ghBDTEFJuuMCIYIQU0lHTrqO3VsIgCDXIYEBAdcAMBB4EGcQVhBFEDRBOds8NxB4VQXIfwHKAFWAUInOFoEBAc8AFM7IUAMgbpQwz4SAkgHO4soAEoEBAc8AEvQAEoEBAc8AAsiBAQHPABLNzcntVOAhghBKV1RMuuMCISApJCUC/FsIgCDXIfpA0//TP9Mf1DCCAOhBKLPy9IF2GPhCJscF8vSCAL9UJMIA8vSCAIsaU0e+8vSBXz/4I1IwvvL0gVMZ+EFvJBNfA4IQCPDRgL7y9BCLEHoQaRBbEEoQOUvNKts8gVAiU9G68vTILM8WUrDL/x3LPx3LH8mCAL0RASEiAESBAQskAoEBAUEz9ApvoZQB1wAwkltt4iBukjBw4CBu8tCAA7j5AA7QVB4I+RAd8vQQaBBXEEYQNUAUUDpUGwos2zyBAQsKpEOgUrCBAQEhbpVbWfRZMJjIAc8AQTP0QeIKoPhBbyQTXwOCEAX14QChggiYloChIMIAkjA44w1VJSojLAB6cHLIyRBMFG1QQ21QM8jPhYDKAM+EQM4B+gKAac9AAlxuAW6wk1vPgZ1Yz4aAz4SA9AD0AM+B4vQAyQH7AAG8WwiAINch+kAwEHgQZxBWEEUQNEE52zw1EHgQZxBWVQPIfwHKAFWAUInOFoEBAc8AFM7IUAMgbpQwz4SAkgHO4soAEoEBAc8AEvQAEoEBAc8AAsiBAQHPABLNzcntVCkE/oIQTUlOQ7qO4VsIgCDXIfoAMBB4EGcQVhBFEDRBOds8MxB4EGcQVhBFEDRYyH8BygBVgFCJzhaBAQHPABTOyFADIG6UMM+EgJIBzuLKABKBAQHPABL0ABKBAQHPAALIgQEBzwASzc3J7VTgIYIQUEFVU7rjAiGCEFVOUFO64wIpJicoAZBbOBBoVRXbPH81yH8BygBVgFCJzhaBAQHPABTOyFADIG6UMM+EgJIBzuLKABKBAQHPABL0ABKBAQHPAALIgQEBzwASzc3J7VQpAZBbOBBoVRXbPHA1yH8BygBVgFCJzhaBAQHPABTOyFADIG6UMM+EgJIBzuLKABKBAQHPABL0ABKBAQHPAALIgQEBzwASzc3J7VQpA/4hghBXRFJBuo9wWwiAINch+gAwEHgQZxBWEEUQNEE52zyCAL9UKsIA8vQoChCJEHgQZxBWEEUQNEEw2zzIfwHKAFWAUInOFoEBAc8AFM7IUAMgbpQwz4SAkgHO4soAEoEBAc8AEvQAEoEBAc8AAsiBAQHPABLNzcntVOABwAABKSorABSBTsn4QirHBfL0AOaBQQsobrPy9CcgbvLQgMiCEA+KfqUByx9wAcs/WPoCWM8W+CjPFnABywBw+gJwAcsAyYIQBfXhAH9YcQEUbVBDbVAzyM+FgMoAz4RAzgH6AoBpz0ACXG4BbrCTW8+BnVjPhoDPhID0APQAz4Hi9ADJAfsAAeDBIbCOQzgQaFUVyH8BygBVgFCJzhaBAQHPABTOyFADIG6UMM+EgJIBzuLKABKBAQHPABL0ABKBAQHPAALIgQEBzwASzc3J7VTgKNdJwh+OGQjTHwGCEHNi0Jy6moBA1yH6ADAZoAiRMOKROOIQaFUVLAB8yH8BygBVgFCJzhaBAQHPABTOyFADIG6UMM+EgJIBzuLKABKBAQHPABL0ABKBAQHPAALIgQEBzwASzc3J7VQAxkAMk4Ic6xEzzXbQ0XHL4V/f5c9nCKYGRcuPppm4ZW2FfvWMYeYbVTgYcb8ZXuonVvOfA5fwhJmLBAsbl8AL9QWOdADBFN++g9q7DbMAtg7vkUKnkMDXXKR8RRjr8PSXv8SU4XYsofg=';
+const EMPTY_PAYLOAD_BOC = 'te6cckEBAQEAAgAAAEysuc0=';
+
+const els = {
+  walletStatus: document.getElementById('walletStatus'),
+  contractStatus: document.getElementById('contractStatus'),
+  contractYagent: document.getElementById('contractYagent'),
+  contractJettonWallet: document.getElementById('contractJettonWallet'),
+  adminYagent: document.getElementById('adminYagent'),
+  deployBtn: document.getElementById('deployBtn'),
+  fundBtn: document.getElementById('fundBtn'),
+  setWalletBtn: document.getElementById('setWalletBtn'),
+  fundAmount: document.getElementById('fundAmount'),
+  log: document.getElementById('log'),
+};
+
+let connectedRaw = null;
+let contractActive = false;
+let contractJettonWalletRaw = null;
+let adminJettonWalletFriendly = ADMIN_JETTON_WALLET_FALLBACK;
+
+function log(message) {
+  const time = new Date().toLocaleTimeString('id-ID');
+  els.log.textContent += `\n[${time}] ${message}`;
+  els.log.scrollTop = els.log.scrollHeight;
+}
+
+function shortAddress(address) {
+  if (!address) return '-';
+  return address.length > 18 ? `${address.slice(0, 8)}…${address.slice(-6)}` : address;
+}
+
+function formatWhole(baseUnits) {
+  try {
+    const whole = BigInt(baseUnits) / 1000000000n;
+    return whole.toLocaleString('id-ID');
+  } catch {
+    return String(baseUnits);
+  }
+}
+
+function isAdminConnected() {
+  return !!connectedRaw && connectedRaw.toLowerCase() === ADMIN_RAW;
+}
+
+function updateButtons() {
+  const admin = isAdminConnected();
+  els.deployBtn.disabled = !admin || contractActive;
+  els.deployBtn.textContent = contractActive ? 'Kontrak sudah terdeploy' : 'Deploy kontrak · 1 TON';
+  els.fundBtn.disabled = !admin || !contractActive;
+  els.setWalletBtn.disabled = !admin || !contractActive || !contractJettonWalletRaw;
+  if (!connectedRaw) {
+    els.walletStatus.textContent = 'Wallet belum terhubung.';
+  } else if (admin) {
+    els.walletStatus.innerHTML = '<span class="ok">Wallet admin terhubung.</span>';
+  } else {
+    els.walletStatus.innerHTML = `<span class="bad">Wallet yang terhubung bukan admin:</span> <code>${connectedRaw}</code><br>Putuskan lalu hubungkan <code>${ADMIN_FRIENDLY}</code>.`;
+  }
+}
+
+async function fetchJson(url) {
+  const response = await fetch(url, { headers: { accept: 'application/json' } });
+  const text = await response.text();
+  let data = null;
+  try { data = JSON.parse(text); } catch { /* keep null */ }
+  if (!response.ok) {
+    const detail = data && data.error ? data.error : text.slice(0, 160);
+    throw new Error(detail || `HTTP ${response.status}`);
+  }
+  return data;
+}
+
+async function refreshStatus() {
+  try {
+    const account = await fetchJson(`https://tonapi.io/v2/accounts/${CONTRACT_RAW}`);
+    contractActive = account.status === 'active';
+    const ton = Number(account.balance || 0) / 1e9;
+    els.contractStatus.textContent = contractActive
+      ? `Aktif · saldo ${ton.toLocaleString('id-ID', { maximumFractionDigits: 6 })} TON`
+      : `Belum terdeploy · status ${account.status || 'tidak diketahui'}`;
+  } catch (error) {
+    contractActive = false;
+    els.contractStatus.textContent = `Gagal membaca status kontrak: ${error.message}`;
+  }
+
+  try {
+    const jetton = await fetchJson(`https://tonapi.io/v2/accounts/${CONTRACT_RAW}/jettons/${JETTON_MASTER}`);
+    contractJettonWalletRaw = jetton.wallet_address && jetton.wallet_address.address;
+    els.contractYagent.textContent = `${formatWhole(jetton.balance)} YAGENT`;
+    els.contractJettonWallet.textContent = contractJettonWalletRaw
+      ? `Wallet Jetton kontrak: ${shortAddress(contractJettonWalletRaw)}`
+      : 'Wallet Jetton kontrak: belum ada';
+  } catch {
+    contractJettonWalletRaw = null;
+    els.contractYagent.textContent = '0 YAGENT';
+    els.contractJettonWallet.textContent = 'Wallet Jetton kontrak: belum ada (isi dana dulu)';
+  }
+
+  try {
+    const adminJetton = await fetchJson(`https://tonapi.io/v2/accounts/${ADMIN_RAW}/jettons/${JETTON_MASTER}`);
+    els.adminYagent.textContent = `${formatWhole(adminJetton.balance)} YAGENT`;
+    const raw = adminJetton.wallet_address && adminJetton.wallet_address.address;
+    if (raw) adminJettonWalletFriendly = Address.parse(raw).toString();
+  } catch (error) {
+    els.adminYagent.textContent = `Gagal membaca saldo admin: ${error.message}`;
+  }
+
+  updateButtons();
+}
+
+const tonUI = new TON_CONNECT_UI.TonConnectUI({
+  manifestUrl: location.origin + '/tonconnect-manifest.json',
+  buttonRootId: 'ton-connect',
+});
+
+tonUI.onStatusChange((wallet) => {
+  connectedRaw = wallet && wallet.account ? wallet.account.address : null;
+  updateButtons();
+  refreshStatus();
+});
+
+async function sendTransaction(messages, label) {
+  if (!tonUI.wallet) {
+    await tonUI.openModal();
+    throw new Error('Hubungkan wallet admin dulu.');
+  }
+  if (!isAdminConnected()) {
+    throw new Error('Wallet yang terhubung bukan wallet admin.');
+  }
+  log(`${label}: menunggu tanda tangan di wallet…`);
+  const result = await tonUI.sendTransaction({
+    validUntil: Math.floor(Date.now() / 1000) + 300,
+    messages,
+  });
+  log(`${label}: transaksi terkirim. Menunggu konfirmasi on-chain; status akan diperbarui otomatis.`);
+  if (result && result.boc) log(`${label}: BOC transaksi diterima dari wallet.`);
+  setTimeout(refreshStatus, 10000);
+  setTimeout(refreshStatus, 25000);
+  setTimeout(refreshStatus, 45000);
+}
+
+els.deployBtn.addEventListener('click', async () => {
+  try {
+    await sendTransaction([{
+      address: CONTRACT,
+      amount: '1000000000',
+      stateInit: STATE_INIT_BOC,
+      payload: EMPTY_PAYLOAD_BOC,
+    }], 'Deploy kontrak');
+  } catch (error) {
+    log(`Deploy gagal/dibatalkan: ${error.message || error}`);
+  }
+});
+
+function parseFundAmount() {
+  const cleaned = els.fundAmount.value.replace(/[.\s]/g, '');
+  if (!/^\d+$/.test(cleaned)) throw new Error('Jumlah YAGENT harus bilangan bulat.');
+  const amount = BigInt(cleaned);
+  if (amount <= 0n) throw new Error('Jumlah YAGENT harus lebih dari 0.');
+  return amount;
+}
+
+els.fundBtn.addEventListener('click', async () => {
+  try {
+    const amountYagent = parseFundAmount();
+    const body = beginCell()
+      .storeUint(0xf8a7ea5, 32)
+      .storeUint(0, 64)
+      .storeCoins(amountYagent * 1000000000n)
+      .storeAddress(Address.parse(CONTRACT))
+      .storeAddress(Address.parse(ADMIN_RAW))
+      .storeMaybeRef(null)
+      .storeCoins(toNano('0.05'))
+      .storeBit(0)
+      .endCell();
+    await sendTransaction([{
+      address: adminJettonWalletFriendly,
+      amount: toNano('0.1').toString(),
+      payload: body.toBoc().toString('base64'),
+    }], `Isi dana ${amountYagent.toLocaleString('id-ID')} YAGENT`);
+  } catch (error) {
+    log(`Isi dana gagal/dibatalkan: ${error.message || error}`);
+  }
+});
+
+els.setWalletBtn.addEventListener('click', async () => {
+  try {
+    if (!contractJettonWalletRaw) {
+      await refreshStatus();
+      if (!contractJettonWalletRaw) throw new Error('Wallet Jetton kontrak belum ditemukan. Isi dana dulu, tunggu konfirmasi, lalu refresh status.');
+    }
+    const body = beginCell()
+      .storeUint(0x4a57544c, 32)
+      .storeAddress(Address.parse(contractJettonWalletRaw))
+      .endCell();
+    await sendTransaction([{
+      address: CONTRACT,
+      amount: toNano('0.05').toString(),
+      payload: body.toBoc().toString('base64'),
+    }], 'Aktifkan wallet Jetton kontrak');
+  } catch (error) {
+    log(`SetJettonWallet gagal/dibatalkan: ${error.message || error}`);
+  }
+});
+
+document.querySelectorAll('[data-amount]').forEach((button) => {
+  button.addEventListener('click', () => {
+    els.fundAmount.value = button.dataset.amount;
+  });
+});
+
+document.getElementById('refreshBtn').addEventListener('click', refreshStatus);
+updateButtons();
+refreshStatus();
+</script>
+</body>
+</html>

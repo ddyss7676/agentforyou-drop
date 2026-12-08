@@ -35,7 +35,7 @@ let pool = null, schemaReady = null, deps = {};
 function config() {
   return {
     databaseUrl: process.env.DATABASE_URL || process.env.POSTGRES_URL || "",
-    botToken: process.env.BOT_TOKEN || "",
+    botToken: (process.env.BOT_TOKEN || "").trim(),
   };
 }
 function getPool() {
@@ -126,8 +126,7 @@ function validateTelegramLogin(auth, botToken, nowSec) {
   const hash = String(auth.hash||"");
   if (!/^[0-9a-f]{64}$/i.test(hash))
     throw httpErr(401,"invalid_login","Invalid Telegram login.");
-  const allowed=["id","first_name","last_name","username","photo_url","auth_date"];
-  const check=allowed.filter(k=>auth[k]!==undefined && auth[k]!==null && auth[k]!=="")
+  const check=Object.keys(auth).filter(k=>k!=="hash")
     .sort().map(k=>`${k}=${auth[k]}`).join("\n");
   const secret=crypto.createHash("sha256").update(botToken).digest();
   const calc=crypto.createHmac("sha256",secret).update(check).digest("hex");

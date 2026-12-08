@@ -909,7 +909,9 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
         toast("Logged in with Telegram");
         setTimeout(()=>location.reload(),600);
       }
-    }catch(e){ toast("Telegram login failed: "+(e&&e.message?e.message:e)); }
+    }catch(e){ const msg="Telegram login failed: "+(e&&e.message?e.message:e); toast(msg);
+      const b=document.getElementById("tg-banner"); if(b){ b.style.display="block";
+        b.innerHTML=msg+"<br>Please screenshot this message and send it to support."; } }
   };
   async function findPaymentTx(amountNano,startedAt){
     const sender=window.tonUI&&window.tonUI.wallet?window.tonUI.wallet.account.address.toLowerCase():"";

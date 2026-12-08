@@ -255,6 +255,8 @@
   .nav button.act span{background:linear-gradient(180deg,#c4b5fd,#a78bfa);color:#2e1065}
   .asset{border-bottom:1px solid #7c3aed44}
   .row .k{color:#c4b5fd}
+  .verified-label{display:inline-flex;align-items:center;gap:6px}
+  .verified-check{width:18px;height:18px;color:#4ade80;flex:none}
   .air-title{color:#f0abfc}
   .air-sub{color:#c4b5fd}
   .air-box{background:#1b0f3f;border:1px solid #7c3aed55;color:#f5f3ff}
@@ -556,8 +558,8 @@
         <div style="font-size:20px;font-weight:800">Withdraw YAGENT</div>
         <span class="net-chip">TON Network (GRAM)</span>
       </div>
-      <div class="row"><span class="k">Balance terverifikasi</span><span class="v" id="send-bal">0 YAGENT</span></div>
-      <div class="addr-hint">Withdraw uses your Balance terverifikasi only. Minimum withdraw is 10,000,000 YAGENT. Earnings that exist only inside the mini app are not withdrawable yet. The recipient wallet must submit the claim itself.</div>
+      <div class="row"><span class="k verified-label"><svg class="verified-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Verified"><circle cx="12" cy="12" r="10"/><polyline points="8.5 12.5 11 15 15.5 9.5"/></svg>Verified Balance</span><span class="v" id="send-bal">0 YAGENT</span></div>
+      <div class="addr-hint">Withdraw uses your Verified Balance only. Minimum withdraw is 10,000,000 YAGENT. Earnings that exist only inside the mini app are not withdrawable yet. The recipient wallet must submit the claim itself.</div>
       <div class="row" style="margin-top:10px"><span class="k">Recipient GRAM address (your wallet)</span></div>
       <input class="swap-in" id="send-addr" type="text" placeholder="UQ..." oninput="sendAddrCheck()">
       <div class="addr-hint" id="send-addr-hint">Enter a valid GRAM address (UQ… or EQ…, 48 characters)</div>
@@ -1129,7 +1131,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     const amt=Number(amtRaw);
     if (!amtRaw || !Number.isInteger(amt) || amt<1){ toast("Enter a whole YAGENT amount"); return; }
     if (amt<10000000){ toast("Minimum withdraw is 10,000,000 YAGENT"); return; }
-    if (amt>S.bal){ toast("Insufficient Balance terverifikasi ("+fmt(S.bal)+" YAGENT)"); return; }
+    if (amt>S.bal){ toast("Insufficient Verified Balance ("+fmt(S.bal)+" YAGENT)"); return; }
     const start="wd_"+addr+"_"+amt.toString(36);
     const link="https://t.me/theagentyoubot?start="+start;
     toast("Opening bot to sign your withdraw claim…");
@@ -1223,7 +1225,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       setBtn("Submitting…", true); return; }
     const state=claimStateFor(claimInfo, claimConnectedRaw(), nowSec);
     if (state==="invalid"){ status.textContent="⚠️ "+claimInfo.error; setBtn("Claim unavailable", true); }
-    else if (state==="expired"){ status.textContent="⚠️ This claim has expired. Go back to the bot and tap Withdraw again; an expired unused claim is refunded to your Balance terverifikasi after on-chain verification.";
+    else if (state==="expired"){ status.textContent="⚠️ This claim has expired. Go back to the bot and tap Withdraw again; an expired unused claim is refunded to your Verified Balance after on-chain verification.";
       setBtn("Claim expired", true); }
     else if (!window.tonUI){ status.textContent="⚠️ TonConnect is unavailable in this browser. Use the claim page fallback from the bot.";
       setBtn("Claim unavailable", true); }

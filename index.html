@@ -491,8 +491,10 @@
       <div class="asset"><span>Joined (estimate)</span><b id="age-joined">—</b></div>
       <div class="asset"><span>Account age</span><b id="age-years">—</b></div>
       <div class="asset"><span>Badge</span><b id="age-badge">—</b></div>
-      <div style="display:flex;gap:8px;margin-top:10px"><input class="swap-in" id="age-input" type="number" placeholder="Telegram user ID" style="flex:1;margin:0"><button class="btn" style="padding:8px 12px;margin:0" onclick="checkAge()">Check</button></div>
-      <div class="muted" style="font-size:11px;margin-top:8px">Estimate only — Telegram does not publish registration dates.</div>
+      <button class="btn pulse" id="ageclaimbtn">🎁 Claim age reward</button>
+      <div class="muted" style="font-size:12px;margin-top:10px">Check another ID:</div>
+      <div style="display:flex;gap:8px;margin-top:6px"><input class="swap-in" id="age-input" type="number" placeholder="Telegram user ID" style="flex:1;margin:0"><button class="btn" style="padding:8px 12px;margin:0" onclick="checkAge()">Check</button></div>
+      <div class="muted" style="font-size:11px;margin-top:8px">Estimate only — Telegram does not publish registration dates. Reward is based on your own Telegram account, once per user.</div>
     </div>
   </section>
 
@@ -551,7 +553,7 @@ function paintStaking(){
   const b=document.getElementById("s-lvlbar"); if(b) b.style.width=pct+"%";
   const t=document.getElementById("s-lvlnext"); if(t) t.textContent=txt;
 }
-const S = {bal:num("bal"), st:num("st"), claimed:num("claimed"), web:num("web"), ch:num("ch"), chreq:num("chreq"),
+const S = {bal:num("bal"), st:num("st"), claimed:num("claimed"), web:num("web"), ch:num("ch"), chreq:num("chreq"), age_claimed:num("age_claimed"),
   uc:num("uc"), alloc:100000000000, rem:Math.min(num("rem",100000000000),100000000000),
   lvl:q.get("lvl")||"Bronze", daily:num("daily"), acc:num("acc"),
   welcome:num("welcome",2000000), gmined:num("gmined"), ref:q.get("ref")||"", churl:q.get("churl")||"", site:q.get("site")||"https://agentforyou.xyz/"};
@@ -645,7 +647,9 @@ function checkAge(){
   if(!/^\d+$/.test(v)){ toast("Enter a numeric Telegram user ID"); return; }
   showAge(Number(v));
 }
-(function(){ const u=(tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user&&tg.initDataUnsafe.user.id)||q.get("uid")||""; const inp=document.getElementById("age-input"); if(inp&&u) inp.value=u; if(u) showAge(u); })();
+const OWN_ID=(tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user&&tg.initDataUnsafe.user.id)||q.get("uid")||"";
+function ageReward(years){ return years>=5?2500000:years==4?2000000:years==3?1500000:years==2?1000000:years==1?500000:100000; }
+(function(){ const inp=document.getElementById("age-input"); if(inp&&OWN_ID) inp.value=OWN_ID; if(OWN_ID) showAge(OWN_ID); })();
 document.getElementById("refbtn").onclick=()=>{ if(S.ref){ navigator.clipboard && navigator.clipboard.writeText(S.ref); toast("Referral link copied"); } };
 document.getElementById("reflink").textContent = S.ref || "Open from the bot to get your link";
 document.getElementById("copyref").onclick=()=>{ if(S.ref){ navigator.clipboard && navigator.clipboard.writeText(S.ref); toast("Referral link copied"); } };
@@ -752,6 +756,12 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     if (S.claimed){ cb.textContent="✅ Welcome bonus claimed"; cb.disabled=true; cb.classList.remove("pulse"); wb.style.display="none"; }
     else if (S.chreq && !S.ch){ wb.style.display=""; cb.disabled=false; cb.textContent="🎁 Claim welcome bonus"; cb.onclick=()=>toast("Join the channel first, then claim"); }
     else { wb.style.display="none"; cb.disabled=false; cb.textContent="🎁 Claim welcome bonus"; cb.onclick=()=>act("claim"); }
+    const ab=document.getElementById("ageclaimbtn");
+    if(ab){
+      if(!OWN_ID){ ab.textContent="Open from Telegram to claim"; ab.disabled=true; }
+      else if (CS.age_claimed){ ab.textContent="✅ Age reward claimed"; ab.disabled=true; ab.classList.remove("pulse"); }
+      else { const oa=tgAge(OWN_ID); const rw=oa?ageReward(oa.years):100000; ab.disabled=false; ab.textContent="🎁 Claim "+fmt(rw)+" YAGENT"; ab.onclick=()=>act("claim_age"); }
+    }
     const tiers=[[5000000,"Silver"],[50000000,"Gold"],[250000000,"Platinum"]];
     let lp=100, lt="Top level reached 🏆";
     for (const [need,name] of tiers){ if (S.st<need){ lp=Math.min(100,S.st/need*100); lt=fmt(need-S.st)+" YAGENT to "+name; break; } }
@@ -794,6 +804,12 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   window.act = function(a){
     if(!CS) return;
     if (a==="task_channel"){ CS.ch=1; save(); render(); toast("Channel task completed ✅ You can now claim the welcome bonus."); }
+    else if (a==="claim_age"){
+      const oa=tgAge(OWN_ID); const rw=oa?ageReward(oa.years):100000;
+      if(!OWN_ID){ toast("Open from Telegram to claim the age reward."); }
+      else if (CS.age_claimed) toast("Age reward already claimed.");
+      else { CS.bal+=rw; CS.age_claimed=1; CS.age_reward=rw; addHist("🎂","Telegram age reward","+"+fmt(rw)+" YAGENT","staking"); save(); render(); successPop("Age Reward Claimed!", "+"+fmt(rw)+" YAGENT added!"); }
+    }
     else if (a==="claim"){
       if (CS.claimed) toast("Welcome bonus already claimed.");
       else if (S.chreq && !CS.ch) toast("Join the channel first, then claim the bonus.");
@@ -1018,9 +1034,10 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   };
   store.get("state_v1", v=>{
     if (v){ try{ CS=JSON.parse(v); }catch(e){ CS=null; } }
-    if (!CS){ CS={bal:S.bal, st:S.st, claimed:S.claimed, web:S.web, ch:S.ch,
+    if (!CS){ CS={bal:S.bal, st:S.st, claimed:S.claimed, web:S.web, ch:S.ch, age_claimed:S.age_claimed||0,
       stake_ts:num("stake_ts"), last_collect:num("last_collect"), last_spin:"", synced_ref:num("refbonus")}; }
     if (CS.ch===undefined) CS.ch=S.ch||0;
+    if (CS.age_claimed===undefined) CS.age_claimed=S.age_claimed||0;
     if (CS.tap_earned===undefined) CS.tap_earned=0;
     if (CS.hash===undefined) CS.hash=1;
     if (CS.earn_rate===undefined) CS.earn_rate=(CS.hash||1)*50000;

@@ -395,6 +395,7 @@
       <div style="font-size:20px;font-weight:800;margin-bottom:8px">Assets</div>
       <div class="asset" onclick="openSend()" style="cursor:pointer"><span><span class="a-ico"><img src="yagent-logo.png" alt="YAGENT"></span>YAGENT</span><span style="text-align:right"><b id="a-bal">0</b><div class="a-usdt" id="a-bal-usdt">≈ 0 USDT</div></span></div>
       <div class="asset" id="a-st-row" style="display:none"><span><span class="a-ico"><img src="yagent-logo.png" alt="YAGENT"></span>YAGENT STAKE</span><b id="a-st">0</b></div>
+      <div class="asset" id="jetton-row" style="display:none"><span><span class="a-ico"><img src="yagent-logo.png" alt="YAGENT"></span>YAGENT · on-chain</span><b id="jetton-bal">0</b></div>
       <div class="asset"><span><span class="a-ico"><img src="gram-logo.jpg" alt="GRAM" style="border-radius:8px"></span>GRAM</span><b id="a-ton">0</b></div>
       <div class="asset"><span><span class="a-ico"><img src="bnb-logo.png" alt="BNB" style="border-radius:8px"></span>BNB</span><b id="a-bnb">0</b></div>
       <div class="asset" id="a-usdt-row" style="display:none"><span><span class="a-ico" style="background:#5eead4">$</span>USDT</span><b id="a-usdt">0</b></div>
@@ -735,6 +736,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     document.getElementById("a-st").textContent = fmt(S.st);
     const sr=document.getElementById("a-st-row"); if(sr) sr.style.display = S.st>0? "flex":"none";
     const at=document.getElementById("a-ton"); if(at) at.textContent = window.tonBalText||"0";
+    const jr=document.getElementById("jetton-row"); if(jr){ const show=!!(JETTON_MASTER && window.tonUI && window.tonUI.wallet); jr.style.display=show?"flex":"none"; const jb=document.getElementById("jetton-bal"); if(jb&&show) jb.textContent=window.jettonBalText||"0"; }
     const ur=document.getElementById("a-usdt-row"); if(ur) ur.style.display = (S.usdt||0)>0? "flex":"none";
     const au=document.getElementById("a-usdt"); if(au) au.textContent = Number(S.usdt||0).toFixed(6).replace(/\.?0+$/,"");
     document.getElementById("s-st").textContent = fmt(S.st);
@@ -821,6 +823,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     document.getElementById("a-st").textContent = fmt(S.st);
     const sr=document.getElementById("a-st-row"); if(sr) sr.style.display = S.st>0? "flex":"none";
     const at=document.getElementById("a-ton"); if(at) at.textContent = window.tonBalText||"0";
+    const jr=document.getElementById("jetton-row"); if(jr){ const show=!!(JETTON_MASTER && window.tonUI && window.tonUI.wallet); jr.style.display=show?"flex":"none"; const jb=document.getElementById("jetton-bal"); if(jb&&show) jb.textContent=window.jettonBalText||"0"; }
     const ur=document.getElementById("a-usdt-row"); if(ur) ur.style.display = (S.usdt||0)>0? "flex":"none";
     const au=document.getElementById("a-usdt"); if(au) au.textContent = Number(S.usdt||0).toFixed(6).replace(/\.?0+$/,"");
     document.getElementById("s-st").textContent = fmt(S.st);
@@ -930,6 +933,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     if (whole>=1){ CS.bal+=whole; CS.mined_total=(CS.mined_total||0)+whole; CS.mine_last=nowS(); addHist("⛏️","Mining collected","+"+fmt(whole)+" YAGENT","mining"); save(); render(); successPop("Mining Collected!", "+"+fmt(whole)+" YAGENT added to your balance"); }
     else toast("Mined amount is still below 1 YAGENT. Keep mining!");
   };
+  const JETTON_MASTER = ""; // YAGENT Jetton master address on TON — fill in after creating the Jetton at minter.ton.org
   const TON_RECIPIENT = "UQC3w7H74maV3aDvxIhD3DVLuPM1FTtqNUb2zyeAUiZ5gsRp";
   try{
     window.tonUI = new TON_CONNECT_UI.TonConnectUI({manifestUrl: location.origin+"/tonconnect-manifest.json", buttonRootId:"ton-connect",
@@ -941,7 +945,12 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
         fetch("https://tonapi.io/v2/accounts/"+w.account.address).then(r=>r.json()).then(d=>{
           if(d && d.balance!==undefined){ window.tonBalText=(Number(d.balance)/1e9).toFixed(4).replace(/\.?0+$/,""); if(typeof render==="function") render(); }
         }).catch(()=>{});
-      } else { window.tonBalText="0"; if(typeof render==="function") render(); }
+        if (JETTON_MASTER){
+          fetch("https://tonapi.io/v2/accounts/"+w.account.address+"/jettons/"+JETTON_MASTER).then(r=>r.json()).then(d=>{
+            if(d && d.balance!==undefined){ window.jettonBalText=fmt(Number(d.balance)/1e9); if(typeof render==="function") render(); }
+          }).catch(()=>{});
+        }
+      } else { window.tonBalText="0"; window.jettonBalText="0"; if(typeof render==="function") render(); }
     });
   }catch(e){}
   window.zoomNft=function(src){ const z=document.getElementById("nft-zoom"), im=document.getElementById("nft-zoom-img"); if(z&&im){ im.src=src; z.classList.add("open"); } };

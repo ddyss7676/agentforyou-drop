@@ -350,7 +350,7 @@
         <div class="row"><span class="k" id="ucount">0 users claimed</span><span class="k" id="pct">0% claimed</span></div>
         <div class="row" style="margin-top:12px"><span class="k">Welcome bonus</span><span class="v" id="wel">2,000,000 YAGENT</span></div>
       </div>
-      <button class="btn ghost" id="webbtn">🌐 Visit website</button>
+      <button class="btn ghost" id="chbtn">📢 Join channel</button>
       <button class="btn pulse" id="claimbtn">🎁 Claim welcome bonus</button>
     </div>
     <div class="card">
@@ -541,10 +541,10 @@ function paintStaking(){
   const b=document.getElementById("s-lvlbar"); if(b) b.style.width=pct+"%";
   const t=document.getElementById("s-lvlnext"); if(t) t.textContent=txt;
 }
-const S = {bal:num("bal"), st:num("st"), claimed:num("claimed"), web:num("web"),
+const S = {bal:num("bal"), st:num("st"), claimed:num("claimed"), web:num("web"), ch:num("ch"), chreq:num("chreq"),
   uc:num("uc"), alloc:100000000000, rem:Math.min(num("rem",100000000000),100000000000),
   lvl:q.get("lvl")||"Bronze", daily:num("daily"), acc:num("acc"),
-  welcome:num("welcome",2000000), gmined:num("gmined"), ref:q.get("ref")||"", site:q.get("site")||"https://agentforyou.xyz/"};
+  welcome:num("welcome",2000000), gmined:num("gmined"), ref:q.get("ref")||"", churl:q.get("churl")||"", site:q.get("site")||"https://agentforyou.xyz/"};
 const tg = window.Telegram && Telegram.WebApp;
 if (tg){ tg.ready(); tg.expand();
   let u = tg.initDataUnsafe && tg.initDataUnsafe.user;
@@ -575,9 +575,9 @@ document.getElementById("barfill").style.width = pct+"%";
 document.getElementById("ucount").textContent = fmt(S.uc)+" users claimed";
 document.getElementById("pct").textContent = pct.toFixed(0)+"% claimed";
 document.getElementById("wel").textContent = fmt(S.welcome)+" YAGENT";
-const wb=document.getElementById("webbtn"), cb=document.getElementById("claimbtn");
+const wb=document.getElementById("chbtn"), cb=document.getElementById("claimbtn");
 if (S.claimed){ cb.textContent="✅ Welcome bonus claimed"; cb.disabled=true; cb.classList.remove("pulse"); wb.style.display="none"; }
-else if (!S.web){ wb.onclick=()=>{ if(tg) tg.openLink(S.site); else window.open(S.site,"_blank"); setTimeout(()=>act("task_website"),800); }; cb.onclick=()=>toast("Visit the website first, then claim"); }
+else if (S.chreq && !S.ch){ wb.onclick=()=>{ if(S.churl){ if(tg) tg.openLink(S.churl); else window.open(S.churl,"_blank"); } setTimeout(()=>act("task_channel"),800); }; cb.onclick=()=>toast("Join the channel first, then claim"); }
 else { wb.style.display="none"; cb.onclick=()=>act("claim"); }
 const tiers=[[5000000,"Silver"],[50000000,"Gold"],[250000000,"Platinum"]];
 let lvlPct=100, lvlText="Top level reached 🏆";
@@ -603,7 +603,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   const API = q.get("api")||"", UID = q.get("uid")||"", SIG = q.get("sig")||"";
   if (!API || !UID) return;
   function applyState(s){
-    S.bal=s.bal; S.st=s.st; S.claimed=s.claimed; S.web=s.web; S.uc=s.uc;
+    S.bal=s.bal; S.st=s.st; S.claimed=s.claimed; S.web=s.web; S.ch=s.ch; S.uc=s.uc;
     S.alloc=s.alloc; S.rem=s.rem; S.lvl=s.lvl; S.daily=s.daily; S.acc=s.acc; S.welcome=s.welcome;
     document.getElementById("bal").textContent = fmt(S.bal+S.st); { const bu=document.getElementById("bal-usdt"); if(bu) bu.textContent="≈ "+fmtUsdtEst(S.bal+S.st)+" USDT"; }
     document.getElementById("chip").textContent = S.st>0? "+"+S.daily.toFixed(2)+" YAGENT/day" : "+0.00% today";
@@ -614,9 +614,9 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     document.getElementById("ucount").textContent = fmt(S.uc)+" users claimed";
     document.getElementById("pct").textContent = p.toFixed(0)+"% claimed";
     document.getElementById("wel").textContent = fmt(S.welcome)+" YAGENT";
-    const wb=document.getElementById("webbtn"), cb=document.getElementById("claimbtn");
+    const wb=document.getElementById("chbtn"), cb=document.getElementById("claimbtn");
     if (S.claimed){ cb.textContent="✅ Welcome bonus claimed"; cb.disabled=true; cb.classList.remove("pulse"); wb.style.display="none"; }
-    else if (!S.web){ wb.style.display=""; cb.disabled=false; cb.textContent="🎁 Claim welcome bonus"; cb.onclick=()=>toast("Visit the website first, then claim"); }
+    else if (S.chreq && !S.ch){ wb.style.display=""; cb.disabled=false; cb.textContent="🎁 Claim welcome bonus"; cb.onclick=()=>toast("Join the channel first, then claim"); }
     else { wb.style.display="none"; cb.disabled=false; cb.textContent="🎁 Claim welcome bonus"; cb.onclick=()=>act("claim"); }
     const tiers=[[5000000,"Silver"],[50000000,"Gold"],[250000000,"Platinum"]];
     let lp=100, lt="Top level reached 🏆";
@@ -691,12 +691,12 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   function render(){
     if(!CS) return;
     const [lv,rate]=lvlOf(CS.st);
-    S.bal=CS.bal; S.st=CS.st; S.claimed=CS.claimed; S.web=CS.web; S.lvl=lv; S.daily=CS.st*rate; S.acc=accrued();
+    S.bal=CS.bal; S.st=CS.st; S.claimed=CS.claimed; S.web=CS.web; S.ch=CS.ch; S.lvl=lv; S.daily=CS.st*rate; S.acc=accrued();
     document.getElementById("bal").textContent = fmt(S.bal+S.st); { const bu=document.getElementById("bal-usdt"); if(bu) bu.textContent="≈ "+fmtUsdtEst(S.bal+S.st)+" USDT"; }
     document.getElementById("chip").textContent = S.st>0? "+"+S.daily.toFixed(2)+" YAGENT/day" : "+0.00% today";
-    const wb=document.getElementById("webbtn"), cb=document.getElementById("claimbtn");
+    const wb=document.getElementById("chbtn"), cb=document.getElementById("claimbtn");
     if (S.claimed){ cb.textContent="✅ Welcome bonus claimed"; cb.disabled=true; cb.classList.remove("pulse"); wb.style.display="none"; }
-    else if (!S.web){ wb.style.display=""; cb.disabled=false; cb.textContent="🎁 Claim welcome bonus"; cb.onclick=()=>toast("Visit the website first, then claim"); }
+    else if (S.chreq && !S.ch){ wb.style.display=""; cb.disabled=false; cb.textContent="🎁 Claim welcome bonus"; cb.onclick=()=>toast("Join the channel first, then claim"); }
     else { wb.style.display="none"; cb.disabled=false; cb.textContent="🎁 Claim welcome bonus"; cb.onclick=()=>act("claim"); }
     const tiers=[[5000000,"Silver"],[50000000,"Gold"],[250000000,"Platinum"]];
     let lp=100, lt="Top level reached 🏆";
@@ -739,10 +739,10 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   }, 200);
   window.act = function(a){
     if(!CS) return;
-    if (a==="task_website"){ CS.web=1; save(); render(); toast("Website task completed ✅ You can now claim the welcome bonus."); }
+    if (a==="task_channel"){ CS.ch=1; save(); render(); toast("Channel task completed ✅ You can now claim the welcome bonus."); }
     else if (a==="claim"){
       if (CS.claimed) toast("Welcome bonus already claimed.");
-      else if (!CS.web) toast("Finish all tasks first, then claim the bonus.");
+      else if (S.chreq && !CS.ch) toast("Join the channel first, then claim the bonus.");
       else { CS.bal+=S.welcome; CS.claimed=1; save(); render(); toast("🎉 Welcome bonus "+fmt(S.welcome)+" YAGENT added!"); }
     }
     else if (a==="stake_all"){
@@ -964,8 +964,9 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   };
   store.get("state_v1", v=>{
     if (v){ try{ CS=JSON.parse(v); }catch(e){ CS=null; } }
-    if (!CS){ CS={bal:S.bal, st:S.st, claimed:S.claimed, web:S.web,
+    if (!CS){ CS={bal:S.bal, st:S.st, claimed:S.claimed, web:S.web, ch:S.ch,
       stake_ts:num("stake_ts"), last_collect:num("last_collect"), last_spin:"", synced_ref:num("refbonus")}; }
+    if (CS.ch===undefined) CS.ch=S.ch||0;
     if (CS.tap_earned===undefined) CS.tap_earned=0;
     if (CS.hash===undefined) CS.hash=1;
     if (CS.earn_rate===undefined) CS.earn_rate=(CS.hash||1)*50000;

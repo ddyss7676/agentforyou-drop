@@ -844,9 +844,9 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
 // In-app state via Telegram CloudStorage: actions stay in the app with notifications.
 (function(){
   const store = {
-    get(k, cb){ if (tg && tg.CloudStorage) tg.CloudStorage.getItem(k, (e,v)=>cb(v||null));
+    get(k, cb){ if (IN_TG && tg && tg.CloudStorage) tg.CloudStorage.getItem(k, (e,v)=>cb(v||null));
       else { try{ cb(localStorage.getItem(k)); }catch(e){ cb(null); } } },
-    set(k, v){ if (tg && tg.CloudStorage) tg.CloudStorage.setItem(k, v, ()=>{});
+    set(k, v){ if (IN_TG && tg && tg.CloudStorage) tg.CloudStorage.setItem(k, v, ()=>{});
       else { try{ localStorage.setItem(k, v); }catch(e){} } }
   };
   const nowS = ()=>Math.floor(Date.now()/1000);

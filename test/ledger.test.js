@@ -228,3 +228,18 @@ test("bot credit referral/refund idempotent, caps enforced",async()=>{
   const over=signPayload("yagent-bot-credit-v1",{uid:123,amount:500001,type:"referral",idem:"referral-1000",exp:NOW});
   await assert.rejects(()=>T.handle({action:"bot_credit",...over}),/Invalid credit/);
 });
+test("web login widget auth + session shares ledger",async()=>{
+  const db=setup();
+  const auth={id:123,first_name:"Test",username:"tester",auth_date:NOW};
+  const check=Object.keys(auth).sort().map(k=>`${k}=${auth[k]}`).join("\n");
+  const secret=crypto.createHash("sha256").update("test-token").digest();
+  auth.hash=crypto.createHmac("sha256",secret).update(check).digest("hex");
+  assert.equal(T.validateTelegramLogin(auth,"test-token",NOW).id,123);
+  assert.throws(()=>T.validateTelegramLogin({...auth,username:"evil"},"test-token",NOW),/Invalid Telegram login/);
+  const login=await T.handle({action:"web_login",webAuth:auth});
+  assert.ok(login.webSession); assert.equal(login.webUser.id,123);
+  assert.equal(T.validateWebSession(login.webSession,"test-token",NOW).id,123);
+  assert.throws(()=>T.validateWebSession(login.webSession+"x","test-token",NOW),/session expired/);
+  const st=await T.handle({action:"state",webSession:login.webSession});
+  assert.equal(st.state.bal,db.user.balance);
+});

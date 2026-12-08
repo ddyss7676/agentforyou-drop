@@ -350,7 +350,7 @@
     </div>
   </div>
   <div class="toggle rise d1"><button class="act" id="yagentbtn" onclick="go('home')">YAGENT</button><button id="nftbtn" onclick="go('nfts')">NFTs</button></div>
-  <div class="tg-banner" id="tg-banner">⚠️ You are viewing this outside Telegram, so your balance and rewards cannot load.<br>Open the mini app from <a href="https://t.me/theagentyoubot">@theagentyoubot</a> to continue.</div>
+  <div class="tg-banner" id="tg-banner">Log in with Telegram to load your YAGENT balance and rewards on the web.<div id="tg-login-widget" style="margin-top:12px;display:flex;justify-content:center"></div><div style="margin-top:10px;font-size:12px">or open the mini app from <a href="https://t.me/theagentyoubot">@theagentyoubot</a></div></div>
 
   <section class="view on" id="v-home">
     <div class="card rise d1 bal-card">
@@ -636,6 +636,13 @@ const S = {bal:0, st:0, claimed:0, web:num("web"), ch:num("ch"), chreq:num("chre
   welcome:num("welcome",2000000), gmined:num("gmined"), ref:q.get("ref")||"", churl:q.get("churl")||"", site:q.get("site")||"https://agentforyou.xyz/"};
 const tg = window.Telegram && Telegram.WebApp;
 const IN_TG = !!(tg && tg.initData);
+let WEB_SESSION="", WEB_USER=null;
+try{ WEB_SESSION=localStorage.getItem("yagent_web_session")||"";
+  WEB_USER=JSON.parse(localStorage.getItem("yagent_web_user")||"null"); }catch(e){}
+const LOGGED_IN = IN_TG || !!WEB_SESSION;
+window.onTelegramAuth = function(user){ if (window.webLogin) window.webLogin(user); };
+window.webLogout = function(){ try{ localStorage.removeItem("yagent_web_session");
+  localStorage.removeItem("yagent_web_user"); }catch(e){} location.reload(); };
 if (tg){ tg.ready(); tg.expand();
   let u = tg.initDataUnsafe && tg.initDataUnsafe.user;
   if (!u && tg.initData){ try{ u = JSON.parse(new URLSearchParams(tg.initData).get("user")||"null"); }catch(e){} }
@@ -647,14 +654,35 @@ if (tg){ tg.ready(); tg.expand();
   if (u && u.photo_url) document.getElementById("avatar").innerHTML = '<img src="'+u.photo_url+'">';
   else document.getElementById("avatar").textContent = (disp.replace("@","")[0]||"A").toUpperCase();
 }
-if (!IN_TG){
+if (!LOGGED_IN){
   document.getElementById("uname").textContent = "Guest";
   document.getElementById("p-name").textContent = "Guest";
   document.getElementById("avatar").textContent = "?";
   const bs=document.getElementById("badge-status");
-  if (bs){ bs.classList.remove("on"); bs.textContent = "Not in Telegram"; }
+  if (bs){ bs.classList.remove("on"); bs.textContent = "Not logged in"; }
   const banner=document.getElementById("tg-banner");
   if (banner) banner.style.display = "block";
+  const holder=document.getElementById("tg-login-widget");
+  if (holder){
+    const s=document.createElement("script");
+    s.async=true; s.src="https://telegram.org/js/telegram-widget.js?22";
+    s.setAttribute("data-telegram-login","theagentyoubot");
+    s.setAttribute("data-size","large");
+    s.setAttribute("data-radius","12");
+    s.setAttribute("data-onauth","onTelegramAuth(user)");
+    s.setAttribute("data-request-access","write");
+    holder.appendChild(s);
+  }
+} else if (!IN_TG && WEB_USER){
+  const disp = WEB_USER.username ? "@"+WEB_USER.username : (WEB_USER.first_name||"@user");
+  document.getElementById("uname").textContent = disp;
+  document.getElementById("p-name").textContent = disp;
+  if (WEB_USER.photo_url) document.getElementById("avatar").innerHTML = '<img src="'+WEB_USER.photo_url+'">';
+  else document.getElementById("avatar").textContent = (disp.replace("@","")[0]||"A").toUpperCase();
+  if (WEB_USER.id && !S.ref) S.ref = "https://t.me/theagentyoubot?start=ref_"+WEB_USER.id;
+  const banner=document.getElementById("tg-banner");
+  if (banner){ banner.style.display="block";
+    banner.innerHTML = 'Logged in on the web as <b>'+disp+'</b> · <a href="#" onclick="webLogout();return false">Log out</a>'; }
 }
 let toastTimer=null;
 function toast(t){const e=document.getElementById("toast");e.textContent=t;e.style.display="block";clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.style.display="none",3200)}
@@ -738,8 +766,8 @@ function runAgeCheck(){
     if (res) res.style.display="block";
     if (btn) btn.style.display="none";
     const ab=document.getElementById("ageclaimbtn");
-    if (ab){ ab.textContent="Open from Telegram to claim"; ab.disabled=true; ab.classList.remove("pulse"); }
-    toast("Open this from Telegram to check your account age");
+    if (ab){ ab.textContent="Log in with Telegram to claim"; ab.disabled=true; ab.classList.remove("pulse"); }
+    toast("Log in with Telegram to check your account age");
     AGE_CHECKED=true;
     return;
   }
@@ -759,7 +787,7 @@ function runAgeCheck(){
   }, 1900);
 }
 function ageTabOpen(){ if(!AGE_CHECKED) runAgeCheck(); }
-const OWN_ID=(tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user&&tg.initDataUnsafe.user.id)||q.get("uid")||"";
+const OWN_ID=(tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user&&tg.initDataUnsafe.user.id)||(WEB_USER&&WEB_USER.id)||q.get("uid")||"";
 function ageReward(years){ return years>=5?2500000:years==4?2000000:years==3?1500000:years==2?1000000:years==1?500000:100000; }
 (function(){ if(OWN_ID) showAge(OWN_ID); })();
 document.getElementById("refbtn").onclick=()=>{ if(S.ref){ navigator.clipboard && navigator.clipboard.writeText(S.ref); toast("Referral link copied"); } };
@@ -805,20 +833,21 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     el.style.display=show?"block":"none";
   }
   async function ledger(action,extra,opts){
-    if(!tg||!tg.initData){ toast("Open this from Telegram to load your server balance."); throw new Error("no_init_data"); }
+    if(!IN_TG && !WEB_SESSION && action!=="web_login"){ toast("Log in with Telegram to load your server balance."); throw new Error("no_init_data"); }
     const idem=idemKey(); // reused on retry: server idempotency prevents double credit
     let d=null,lastErr=null;
     for(let attempt=0;attempt<2&&!d;attempt++){
       try{
         const r=await fetch("/api/ledger",{method:"POST",
           headers:{"Content-Type":"application/json"},
-          body:JSON.stringify(Object.assign({initData:tg.initData,action:action,idempotencyKey:idem},extra||{}))});
+          body:JSON.stringify(Object.assign(IN_TG?{initData:tg.initData}:(WEB_SESSION?{webSession:WEB_SESSION}:{}),{action:action,idempotencyKey:idem},extra||{}))});
         const text=await r.text();
         try{ d=JSON.parse(text); }catch(e){ throw new Error("ledger_non_json"); }
       }catch(e){ lastErr=e; if(attempt===0) await new Promise(res=>setTimeout(res,800)); }
     }
     if(!d){ ledgerBanner(true); toast("Server ledger is unavailable right now. Your balance was not changed."); throw lastErr||new Error("ledger_unavailable"); }
-    if(!d.ok){ if(d.error==="stale_init_data"||d.error==="invalid_init_data") ledgerBanner(true);
+    if(!d.ok){ if(d.error==="invalid_session"){ try{ localStorage.removeItem("yagent_web_session"); localStorage.removeItem("yagent_web_user"); }catch(e){} }
+      if(d.error==="stale_init_data"||d.error==="invalid_init_data") ledgerBanner(true);
       if(!(opts&&opts.quietErrors&&opts.quietErrors.indexOf(d.error)>=0))
         toast(d.message||"Server ledger error. Your balance was not changed.");
       throw new Error(d.error||"ledger_error"); }
@@ -826,6 +855,17 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     if(!(opts&&opts.deferState)) applyServerState(d.state);
     return d;
   }
+  window.webLogin = async function(auth){
+    try{
+      const d=await ledger("web_login",{webAuth:auth});
+      if (d.webSession){
+        try{ localStorage.setItem("yagent_web_session",d.webSession);
+          localStorage.setItem("yagent_web_user",JSON.stringify(d.webUser||{})); }catch(e){}
+        toast("Logged in with Telegram");
+        setTimeout(()=>location.reload(),600);
+      }
+    }catch(e){ toast("Telegram login failed. Please try again."); }
+  };
   async function findPaymentTx(amountNano,startedAt){
     const sender=window.tonUI&&window.tonUI.wallet?window.tonUI.wallet.account.address.toLowerCase():"";
     for(let i=0;i<14;i++){
@@ -934,7 +974,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     else { wb.style.display=S.chreq?"":"none"; wb.onclick=()=>{ if(S.churl){ if(tg) tg.openLink(S.churl); else window.open(S.churl,"_blank"); } }; cb.disabled=false; cb.textContent="🎁 Claim welcome bonus"; cb.onclick=()=>act("claim"); }
     const ab=document.getElementById("ageclaimbtn");
     if(ab){
-      if(!OWN_ID){ ab.textContent="Open from Telegram to claim"; ab.disabled=true; }
+      if(!OWN_ID){ ab.textContent="Log in with Telegram to claim"; ab.disabled=true; }
       else if (CS.age_claimed){ ab.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> Age reward claimed'; ab.disabled=true; ab.classList.remove("pulse"); }
       else { const oa=tgAge(OWN_ID); const rw=oa?ageReward(oa.years):100000; ab.disabled=false; ab.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg> Claim '+fmt(rw)+' YAGENT'; ab.onclick=()=>act("claim_age"); }
     }
@@ -958,13 +998,13 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     document.getElementById("p-lvl").textContent = S.lvl;
     document.getElementById("p-refcount").textContent = fmt(CS.refcount||0);
     document.getElementById("p-refearn").textContent = fmt(CS.synced_ref||0)+" YAGENT";
-    if (!IN_TG){
+    if (!LOGGED_IN){
       const gcb=document.getElementById("claimbtn");
-      if (gcb && !S.claimed){ gcb.disabled=true; gcb.classList.remove("pulse"); gcb.textContent="Open from Telegram to claim"; }
+      if (gcb && !S.claimed){ gcb.disabled=true; gcb.classList.remove("pulse"); gcb.textContent="Log in with Telegram to claim"; }
     }
     const sb=document.getElementById("spinbtn"), si=document.getElementById("spininfo");
-    const sl=IN_TG ? spinsLeft() : 0;
-    if (sl<=0){ sb.disabled=true; sb.classList.remove("pulse"); if (!IN_TG){ sb.textContent="🎡 Open from Telegram to spin"; si.textContent="Your spins load when you open the mini app from the Telegram bot."; } else { sb.textContent="🎡 Invite 2 friends for a spin"; const need=2-((CS.refcount||0)%2); si.textContent="Invites: "+(CS.refcount||0)+" · "+need+" more invite"+(need>1?"s":"")+" for your next spin."; } }
+    const sl=LOGGED_IN ? spinsLeft() : 0;
+    if (sl<=0){ sb.disabled=true; sb.classList.remove("pulse"); if (!LOGGED_IN){ sb.textContent="🎡 Log in with Telegram to spin"; si.textContent="Your spins load after you log in with Telegram."; } else { sb.textContent="🎡 Invite 2 friends for a spin"; const need=2-((CS.refcount||0)%2); si.textContent="Invites: "+(CS.refcount||0)+" · "+need+" more invite"+(need>1?"s":"")+" for your next spin."; } }
     else { sb.disabled=false; sb.classList.add("pulse"); sb.textContent="🎡 Spin now ("+sl+" left)"; si.textContent=(CS.spins_used||0)===0 ? "Your first spin is free!" : "You have "+sl+" spin"+(sl>1?"s":"")+" left · Invite 2 friends for another spin."; }
     resetTapIfNewDay();
     const te=CS.tap_earned||0;

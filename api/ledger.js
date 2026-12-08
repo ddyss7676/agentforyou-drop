@@ -118,6 +118,58 @@ function validateInitData(initData, botToken, nowSec) {
   return user;
 }
 function httpErr(status, code, message) { const e = new Error(message); e.status=status; e.code=code; return e; }
+/* Telegram Login Widget auth (web version): the widget returns user fields
+   plus a hash signed with SHA256(bot token) as the HMAC key. */
+function validateTelegramLogin(auth, botToken, nowSec) {
+  if (!auth || typeof auth!=="object" || Array.isArray(auth))
+    throw httpErr(401,"invalid_login","Invalid Telegram login.");
+  const hash = String(auth.hash||"");
+  if (!/^[0-9a-f]{64}$/i.test(hash))
+    throw httpErr(401,"invalid_login","Invalid Telegram login.");
+  const allowed=["id","first_name","last_name","username","photo_url","auth_date"];
+  const check=allowed.filter(k=>auth[k]!==undefined && auth[k]!==null && auth[k]!=="")
+    .sort().map(k=>`${k}=${auth[k]}`).join("\n");
+  const secret=crypto.createHash("sha256").update(botToken).digest();
+  const calc=crypto.createHmac("sha256",secret).update(check).digest("hex");
+  if (!crypto.timingSafeEqual(Buffer.from(calc), Buffer.from(hash.toLowerCase())))
+    throw httpErr(401,"invalid_login","Invalid Telegram login.");
+  const authDate=Number(auth.auth_date||0);
+  if (!authDate || Math.abs(nowSec-authDate)>3600)
+    throw httpErr(401,"stale_login","Telegram login expired. Please log in again.");
+  const id=Number(auth.id);
+  if (!Number.isSafeInteger(id) || id<=0)
+    throw httpErr(401,"invalid_login","Invalid Telegram user.");
+  return {id, username:auth.username||"", first_name:auth.first_name||"",
+    photo_url:auth.photo_url||""};
+}
+function webSessionKey(botToken) {
+  return crypto.createHash("sha256").update(botToken+":yagent-web-session").digest();
+}
+function issueWebSession(user, botToken, nowSec) {
+  const payload=Buffer.from(JSON.stringify({uid:user.id, username:user.username||"",
+    first_name:user.first_name||"", photo_url:user.photo_url||"",
+    exp:nowSec+7*86400})).toString("base64url");
+  const sig=crypto.createHmac("sha256",webSessionKey(botToken)).update(payload).digest("base64url");
+  return payload+"."+sig;
+}
+function validateWebSession(token, botToken, nowSec) {
+  if (typeof token!=="string" || token.length>4096)
+    throw httpErr(401,"invalid_session","Web session expired. Please log in again.");
+  const [payload,sig]=token.split(".");
+  if (!payload || !sig)
+    throw httpErr(401,"invalid_session","Web session expired. Please log in again.");
+  const calc=crypto.createHmac("sha256",webSessionKey(botToken)).update(payload).digest("base64url");
+  const a=Buffer.from(calc), b=Buffer.from(sig);
+  if (a.length!==b.length || !crypto.timingSafeEqual(a,b))
+    throw httpErr(401,"invalid_session","Web session expired. Please log in again.");
+  let obj;
+  try { obj=JSON.parse(Buffer.from(payload,"base64url").toString("utf8")); }
+  catch { throw httpErr(401,"invalid_session","Web session expired. Please log in again."); }
+  if (!obj || !Number.isSafeInteger(obj.uid) || obj.uid<=0 || !(obj.exp>nowSec))
+    throw httpErr(401,"invalid_session","Web session expired. Please log in again.");
+  return {id:obj.uid, username:obj.username||"", first_name:obj.first_name||"",
+    photo_url:obj.photo_url||""};
+}
 function verifySigner(domain, payloadB64, sigHex) {
   if (typeof payloadB64!=="string" || payloadB64.length>8192 ||
       !/^[A-Za-z0-9_-]+$/.test(payloadB64) ||
@@ -340,9 +392,18 @@ async function handle(body) {
     throw httpErr(503,"ledger_not_configured",
       "Server ledger is not configured yet. Balances and earnings are paused until the database is connected.");
   const now = Math.floor((deps.nowMs?deps.nowMs():Date.now())/1000);
-  const action=String((body&&body.action)||"state");
+  let action=String((body&&body.action)||"state");
   if (action.startsWith("bot_")) return handleBot(body, action, now);
-  const user = validateInitData(body && body.initData, cfg.botToken, now);
+  let user, webSessionOut=null;
+  if (action==="web_login") {
+    user=validateTelegramLogin(body && body.webAuth, cfg.botToken, now);
+    webSessionOut=issueWebSession(user, cfg.botToken, now);
+    action="state";
+  } else if (body && body.webSession) {
+    user=validateWebSession(body.webSession, cfg.botToken, now);
+  } else {
+    user=validateInitData(body && body.initData, cfg.botToken, now);
+  }
   const uid=user.id;
   const idem=String((body&&body.idempotencyKey)||"");
   if (action!=="state" && !/^[A-Za-z0-9_-]{8,128}$/.test(idem))
@@ -556,7 +617,8 @@ async function handle(body) {
       await reload();
     }
     await client.query("COMMIT");
-    return {ok:true,state:publicState(u,now),result,message};
+    return {ok:true,state:publicState(u,now),result,message,
+      ...(webSessionOut?{webSession:webSessionOut,webUser:user}:{})};
   } catch (e) {
     try { await client.query("ROLLBACK"); } catch {}
     throw e;
@@ -586,5 +648,5 @@ module.exports = async (req,res) => {
       message:status>=500&&!e.code?"Server ledger error. Try again later.":e.message});
   }
 };
-module.exports._test={validateInitData,spinPrize,nftTier,ageYears,ageReward,miningAccrued,stakeAccrued,publicState,handle,verifyPayment,verifySigner,validWallet,
+module.exports._test={validateInitData,validateTelegramLogin,issueWebSession,validateWebSession,spinPrize,nftTier,ageYears,ageReward,miningAccrued,stakeAccrued,publicState,handle,verifyPayment,verifySigner,validWallet,
   setDeps(d){deps=d||{};},config};

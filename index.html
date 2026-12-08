@@ -420,15 +420,12 @@
       <div class="hist-filters">
         <button data-f="all" class="act" onclick="setHistFilter('all')">All</button>
         <button data-f="mining" onclick="setHistFilter('mining')">⛏️ Mining</button>
+        <button data-f="withdraw" onclick="setHistFilter('withdraw')">💸 Withdraw</button>
         <button data-f="staking" onclick="setHistFilter('staking')">🔒 Staking</button>
         <button data-f="nft" onclick="setHistFilter('nft')">🎴 NFT Draws</button>
         <button data-f="purchase" onclick="setHistFilter('purchase')">🛒 Purchases</button>
       </div>
       <div id="hist-list"><div class="muted">No transactions yet.</div></div>
-    </div>
-    <div class="card">
-      <div style="font-size:18px;font-weight:800;margin-bottom:6px">💸 Withdraw History</div>
-      <div id="withdraw-history-list"><div class="muted">No withdrawals yet.</div></div>
     </div>
   </section>
 
@@ -829,7 +826,9 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   function histCat(x){ if(x.cat) return x.cat; if(x.icon==="⛏️") return "mining"; if(x.icon==="🎴") return "nft"; if(x.icon==="🛒") return "purchase"; return "staking"; }
   window.setHistFilter=function(f){ histFilter=f; document.querySelectorAll(".hist-filters button").forEach(b=>b.classList.toggle("act",b.dataset.f===f)); renderHist(); };
   function renderHist(){
-    const el=document.getElementById("hist-list"); if(!el||!CS) return;
+    const el=document.getElementById("hist-list"); if(!el) return;
+    if(histFilter==="withdraw"){ renderWithdrawHistory(); return; }
+    if(!CS) return;
     const h=(CS.hist||[]).filter(x=>histFilter==="all"||histCat(x)===histFilter);
     if(!h.length){ el.innerHTML='<div class="muted">No transactions in this category yet.</div>'; return; }
     el.innerHTML=h.map(x=>{ const d=new Date(x.t);
@@ -865,7 +864,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     if(tg && tg.openLink) tg.openLink(url); else window.open(url,"_blank");
   };
   function renderWithdrawHistory(){
-    const el=document.getElementById("withdraw-history-list"); if(!el) return;
+    const el=document.getElementById("hist-list"); if(!el) return;
     const rows=parseWithdrawHistory(q.get("whist")||"");
     if(!rows.length){ el.innerHTML='<div class="muted">No withdrawals yet.</div>'; return; }
     el.innerHTML=rows.map(e=>{
@@ -883,7 +882,6 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       return html+'</div>';
     }).join("");
   }
-  renderWithdrawHistory();
   function render(){
     if(!CS) return;
     const [lv,rate]=lvlOf(CS.st);
@@ -931,7 +929,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     document.getElementById("tapbtn").style.opacity = te>=10000? .5 : 1;
     document.getElementById("m-hash").textContent = fmt(hashNow());
     document.getElementById("m-daily").textContent = fmt(earnRate())+" YAGENT/day";
-    renderNFTs(); renderHist(); renderWithdrawHistory();
+    renderNFTs(); renderHist();
     document.getElementById("m-acc").textContent = mineAccrued().toFixed(2)+" YAGENT";
     paintMineProgress();
   }

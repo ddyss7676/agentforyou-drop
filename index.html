@@ -865,6 +865,9 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       hash:st.hash||1,earn_rate:st.earn_rate||50000,mine_last:st.mine_last||nowS(),
       stake_ts:st.stake_ts||0,last_collect:st.last_collect||0,hist:hist};
     ledgerReady=true; save(); render();
+    if (!IN_TG && WEB_USER){ const b=document.getElementById("tg-banner");
+      if(b){ b.style.display="block";
+        b.innerHTML="Logged in on the web as <b>"+(WEB_USER.username?"@"+WEB_USER.username:WEB_USER.first_name||"")+"</b> · ID "+(WEB_USER.id||"?")+" · Server balance "+fmt((st.bal||0)+(st.st||0))+" YAGENT · <a href=\"#\" onclick=\"webLogout();return false\">Log out</a>"; } }
   }
   function ledgerBanner(show){
     let el=document.getElementById("ledger-banner");

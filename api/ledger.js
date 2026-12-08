@@ -7,7 +7,7 @@ const crypto = require("crypto");
 const WELCOME = 2000000;
 const REF_BONUS = 500000;
 const CHANNEL = process.env.REQUIRED_CHANNEL || "@yagentcoin";
-const MIN_WITHDRAW = 10000; // temporary for tone's test (was 10,000,000)
+const MIN_WITHDRAW = 10000000;
 const RESERVATION_TTL = 3600;
 /* Claim-signer public key (same keypair the bot signs withdraw claims with).
    The bot signs migration / internal-credit / reservation-consume payloads

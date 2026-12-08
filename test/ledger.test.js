@@ -174,36 +174,36 @@ test("payment verification rejection and NFT free draw/burn",async()=>{
 
 const WALLET="UQDJOCHOsRM8120NFxy-Ff3-XPZwimBkXLj6aZuGVthX7xOj";
 test("withdraw reserve debits Neon, bot consume/refund signed",async()=>{
-  const db=setup(); await call("state"); db.user.balance=100000;
+  const db=setup(); await call("state"); db.user.balance=30000000;
   assert.equal(T.validWallet(WALLET),true);
   assert.equal(T.validWallet("UQ"+"A".repeat(46)),false);
-  await assert.rejects(()=>call("withdraw_reserve",{wallet:WALLET,amount:9999}),/Minimum withdraw/);
-  const r=await call("withdraw_reserve",{wallet:WALLET,amount:25000},"reserve-key-1");
-  assert.equal(r.state.bal,75000);
+  await assert.rejects(()=>call("withdraw_reserve",{wallet:WALLET,amount:9999999}),/Minimum withdraw/);
+  const r=await call("withdraw_reserve",{wallet:WALLET,amount:25000000},"reserve-key-1");
+  assert.equal(r.state.bal,5000000);
   const rid=r.result.reservation;
-  const again=await call("withdraw_reserve",{wallet:WALLET,amount:25000},"reserve-key-1");
-  assert.equal(again.result.reservation,rid); assert.equal(db.user.balance,75000);
+  const again=await call("withdraw_reserve",{wallet:WALLET,amount:25000000},"reserve-key-1");
+  assert.equal(again.result.reservation,rid); assert.equal(db.user.balance,5000000);
   // unsigned / wrong-signer consume rejected
   await assert.rejects(()=>T.handle({action:"bot_consume_reservation",payload:"e30",sig:"0".repeat(128)}),/Invalid signed/);
   const c=await T.handle({action:"bot_consume_reservation",
     ...signPayload("yagent-reservation-v1",{id:rid,uid:123,exp:NOW})});
-  assert.equal(c.reservation.amount,25000); assert.equal(c.reservation.wallet,WALLET);
+  assert.equal(c.reservation.amount,25000000); assert.equal(c.reservation.wallet,WALLET);
   const c2=await T.handle({action:"bot_consume_reservation",
     ...signPayload("yagent-reservation-v1",{id:rid,uid:123,exp:NOW})});
   assert.equal(c2.reservation.already,true);
   const rf=await T.handle({action:"bot_refund_reservation",
     ...signPayload("yagent-reservation-v1",{id:rid,uid:123,exp:NOW})});
-  assert.equal(rf.reservation.status,"refunded"); assert.equal(db.user.balance,100000);
+  assert.equal(rf.reservation.status,"refunded"); assert.equal(db.user.balance,30000000);
   await T.handle({action:"bot_refund_reservation",
     ...signPayload("yagent-reservation-v1",{id:rid,uid:123,exp:NOW})});
-  assert.equal(db.user.balance,100000); // refund once only
+  assert.equal(db.user.balance,30000000); // refund once only
 });
 test("expired reservation auto-refunds on state",async()=>{
-  const db=setup(); await call("state"); db.user.balance=50000;
-  const r=await call("withdraw_reserve",{wallet:WALLET,amount:10000});
+  const db=setup(); await call("state"); db.user.balance=50000000;
+  const r=await call("withdraw_reserve",{wallet:WALLET,amount:10000000});
   db.reservations.get(r.result.reservation).expires_at=NOW-1;
   const st=await call("state");
-  assert.equal(st.state.bal,50000);
+  assert.equal(st.state.bal,50000000);
 });
 test("migration signed once, bound to user",async()=>{
   const db=setup(); await call("state");

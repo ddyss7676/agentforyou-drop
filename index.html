@@ -568,6 +568,22 @@
       <button class="btn" style="background:#fff;color:#92400e;border:1px solid #fde68a" onclick="closeSend()">Close</button>
     </div>
   </div>
+  <div class="modal" id="claim-modal">
+    <div class="modal-card">
+      <div class="send-head">
+        <div style="font-size:20px;font-weight:800">Claim YAGENT</div>
+        <span class="net-chip">TON Network (GRAM)</span>
+      </div>
+      <div class="row"><span class="k">Amount</span><span class="v" id="claim-amt">—</span></div>
+      <div class="row" style="margin-top:10px"><span class="k">Recipient wallet (must submit)</span></div>
+      <div class="addr-hint" id="claim-wallet" style="word-break:break-all">—</div>
+      <div class="row" style="margin-top:10px"><span class="k">Claim expires</span><span class="v" id="claim-exp">—</span></div>
+      <div class="addr-hint" id="claim-status">Checking claim…</div>
+      <div class="addr-hint">The transaction attaches 0.3 TON for gas; the contract returns the excess. Only the recipient wallet can submit this claim.</div>
+      <button class="btn" id="claim-confirm-btn" onclick="confirmClaim()">Claim YAGENT · 0.3 TON gas</button>
+      <button class="btn" style="background:#fff;color:#92400e;border:1px solid #fde68a" onclick="closeClaim()">Close</button>
+    </div>
+  </div>
   <nav class="nav">
     <button class="act" data-v="home" onclick="go('home')"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22v-8h6v8"/></svg></span>Home</button>
     <button data-v="assets" onclick="go('assets')"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg></span>Assets</button>
@@ -1119,6 +1135,155 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     if (tg && tg.openTelegramLink) tg.openTelegramLink(link);
     else window.open(link,"_blank");
   };
+  // ---- in-mini-app claim confirmation (payload signed by the bot) ----
+  // claim-flow-start
+  const CLAIM_CONTRACT = "EQCYQXD-E7dyJ52aPV5R89E2L7tpgL1HNGLUvt3nQhDeTMMK";
+  function friendlyToRawClaim(addr){
+    try{
+      if (!/^(UQ|EQ)[A-Za-z0-9_-]{46}$/.test(addr||"")) return null;
+      const bin=atob(addr.replace(/-/g,"+").replace(/_/g,"/"));
+      if (bin.length!==36) return null;
+      const tag=bin.charCodeAt(0);
+      if (tag!==0x11 && tag!==0x51) return null;
+      let crc=0;
+      for (let i=0;i<34;i++){ crc ^= bin.charCodeAt(i)<<8;
+        for (let j=0;j<8;j++) crc = (crc & 0x8000) ? ((crc<<1)^0x1021)&0xFFFF : (crc<<1)&0xFFFF; }
+      if (crc !== ((bin.charCodeAt(34)<<8)|bin.charCodeAt(35))) return null;
+      let wc=bin.charCodeAt(1); if (wc>127) wc-=256;
+      let hex="";
+      for (let i=2;i<34;i++) hex+=bin.charCodeAt(i).toString(16).padStart(2,"0");
+      return wc+":"+hex;
+    }catch(e){ return null; }
+  }
+  function parseClaimParams(search, nowSec){
+    const p=new URLSearchParams(search||"");
+    const payload=p.get("claim_payload"), amount=p.get("claim_amount"),
+          wallet=p.get("claim_wallet"), expRaw=p.get("claim_exp");
+    if (payload===null && amount===null && wallet===null && expRaw===null)
+      return {present:false};
+    const bad=msg=>({present:true, ok:false, error:msg});
+    if (!payload || !amount || !wallet || !expRaw)
+      return bad("This claim link is incomplete. Go back to the bot and tap Withdraw again.");
+    if (!/^\d+$/.test(amount)) return bad("Claim amount is invalid.");
+    const amt=Number(amount);
+    if (!Number.isSafeInteger(amt) || amt<1 || amt>100000000000)
+      return bad("Claim amount is out of range.");
+    const recipientRaw=friendlyToRawClaim(wallet);
+    if (!recipientRaw) return bad("Recipient wallet address is invalid.");
+    if (!/^\d+$/.test(expRaw)) return bad("Claim expiry is invalid.");
+    const exp=Number(expRaw);
+    if (!Number.isSafeInteger(exp) || exp<1700000000 || exp>nowSec+86400)
+      return bad("Claim expiry is out of range.");
+    if (payload.length<40 || payload.length>2000 || !/^[A-Za-z0-9+/=_-]+$/.test(payload))
+      return bad("Claim payload is invalid.");
+    try{
+      const bin=atob(payload.replace(/-/g,"+").replace(/_/g,"/"));
+      if (bin.length<50 || bin.charCodeAt(0)!==0xb5 || bin.charCodeAt(1)!==0xee ||
+          bin.charCodeAt(2)!==0x9c || bin.charCodeAt(3)!==0x72)
+        return bad("Claim payload is not a valid transaction payload.");
+    }catch(e){ return bad("Claim payload is invalid."); }
+    return {present:true, ok:true, payload:payload, amount:amt,
+            wallet:wallet, recipientRaw:recipientRaw, exp:exp};
+  }
+  function claimStateFor(claim, connectedRaw, nowSec){
+    if (!claim || !claim.present) return "none";
+    if (!claim.ok) return "invalid";
+    if (nowSec>=claim.exp) return "expired";
+    if (!connectedRaw) return "no-wallet";
+    if (String(connectedRaw).toLowerCase()!==claim.recipientRaw.toLowerCase())
+      return "mismatch";
+    return "ready";
+  }
+  // claim-flow-end
+  let claimInfo=parseClaimParams(location.search, Math.floor(Date.now()/1000));
+  let claimBusy=false, claimDone=false;
+  function claimConnectedRaw(){
+    return (window.tonUI && window.tonUI.wallet && window.tonUI.wallet.account)
+      ? window.tonUI.wallet.account.address : null;
+  }
+  function refreshClaim(){
+    if (!claimInfo.present) return;
+    const status=document.getElementById("claim-status"),
+          btn=document.getElementById("claim-confirm-btn"),
+          expEl=document.getElementById("claim-exp");
+    if (!status || !btn) return;
+    const nowSec=Math.floor(Date.now()/1000);
+    if (claimInfo.ok){
+      const left=claimInfo.exp-nowSec;
+      expEl.textContent = left>0
+        ? new Date(claimInfo.exp*1000).toLocaleString()+" ("+Math.floor(left/60)+"m "+(left%60)+"s left)"
+        : "Expired";
+    }
+    const setBtn=(text,disabled)=>{ btn.textContent=text; btn.disabled=disabled;
+      btn.style.opacity=disabled?".55":"1"; };
+    if (claimDone){ status.textContent="✅ Claim submitted. It is not confirmed yet — check your wallet in a moment.";
+      setBtn("Claim submitted", true); return; }
+    if (claimBusy){ status.textContent="Submitting… approve the transaction in your wallet.";
+      setBtn("Submitting…", true); return; }
+    const state=claimStateFor(claimInfo, claimConnectedRaw(), nowSec);
+    if (state==="invalid"){ status.textContent="⚠️ "+claimInfo.error; setBtn("Claim unavailable", true); }
+    else if (state==="expired"){ status.textContent="⚠️ This claim has expired. Go back to the bot and tap Withdraw again; an expired unused claim is refunded to your server balance after on-chain verification.";
+      setBtn("Claim expired", true); }
+    else if (!window.tonUI){ status.textContent="⚠️ TonConnect is unavailable in this browser. Use the claim page fallback from the bot.";
+      setBtn("Claim unavailable", true); }
+    else if (state==="no-wallet"){ status.textContent="Connect the recipient wallet above to claim.";
+      setBtn("Connect wallet", false); }
+    else if (state==="mismatch"){ status.textContent="⚠️ Connected wallet does not match the recipient. Disconnect and connect the recipient wallet.";
+      setBtn("Wrong wallet connected", true); }
+    else { status.textContent="✅ Recipient wallet connected. Confirm to submit the claim.";
+      setBtn("Claim YAGENT · 0.3 TON gas", false); }
+  }
+  function clearClaimParams(){
+    try{
+      const u=new URL(location.href);
+      ["claim_payload","claim_amount","claim_wallet","claim_exp"].forEach(k=>u.searchParams.delete(k));
+      history.replaceState(null,"",u.pathname+(u.search?u.search:"")+u.hash);
+    }catch(e){}
+  }
+  function refreshJettonBalance(){
+    const raw=claimConnectedRaw();
+    if (!raw || !JETTON_MASTER) return;
+    fetch("https://tonapi.io/v2/accounts/"+raw+"/jettons/"+JETTON_MASTER)
+      .then(r=>r.json()).then(d=>{
+        if (d && d.balance!==undefined){ window.jettonBalText=fmt(Number(d.balance)/1e9);
+          if (typeof render==="function") render(); }
+      }).catch(()=>{});
+  }
+  window.closeClaim=function(){ document.getElementById("claim-modal").classList.remove("open"); };
+  window.confirmClaim=async function(){
+    if (!claimInfo.present || claimBusy || claimDone) return;
+    const nowSec=Math.floor(Date.now()/1000);
+    const state=claimStateFor(claimInfo, claimConnectedRaw(), nowSec);
+    if (state==="no-wallet"){ if (window.tonUI) window.tonUI.openModal(); return; }
+    if (state!=="ready"){ refreshClaim(); return; }
+    claimBusy=true; refreshClaim();
+    try{
+      await window.tonUI.sendTransaction({
+        validUntil: Math.min(claimInfo.exp, Math.floor(Date.now()/1000)+600),
+        messages:[{address:CLAIM_CONTRACT, amount:"300000000", payload:claimInfo.payload}]});
+      claimDone=true; claimBusy=false;
+      clearClaimParams();
+      refreshClaim();
+      successPop("Claim Submitted!", fmt(claimInfo.amount)+" YAGENT claim sent to the contract");
+      toast("✅ Claim submitted — check your wallet in a moment");
+      setTimeout(refreshJettonBalance, 8000);
+    }catch(e){
+      claimBusy=false;
+      const status=document.getElementById("claim-status");
+      if (status) status.textContent="⚠️ Claim was not submitted (cancelled or failed). You can try again before it expires.";
+      const btn=document.getElementById("claim-confirm-btn");
+      if (btn){ btn.disabled=false; btn.style.opacity="1"; btn.textContent="Claim YAGENT · 0.3 TON gas"; }
+    }
+  };
+  if (claimInfo.present){
+    document.getElementById("claim-amt").textContent =
+      claimInfo.ok ? fmt(claimInfo.amount)+" YAGENT" : "—";
+    document.getElementById("claim-wallet").textContent =
+      claimInfo.ok ? claimInfo.wallet : "—";
+    document.getElementById("claim-modal").classList.add("open");
+    refreshClaim();
+    setInterval(refreshClaim, 1000);
+  }
   window.stakePct = function(p){ if(!CS) return; document.getElementById("stake-amt").value=Math.floor(CS.bal*p/100); };
   window.stakeAmt = function(){
     if(!CS) return;

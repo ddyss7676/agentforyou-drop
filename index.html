@@ -504,13 +504,6 @@
         <div class="asset"><span>Account age</span><b id="age-years">—</b></div>
         <div class="asset"><span>Badge</span><b id="age-badge">—</b></div>
         <button class="btn pulse" id="ageclaimbtn">🎁 Claim age reward</button>
-        <div class="muted" style="font-size:12px;margin-top:12px">Age rewards (once per user):</div>
-        <div class="asset"><span>5+ years</span><b>2,500,000 YAGENT</b></div>
-        <div class="asset"><span>4 years</span><b>2,000,000 YAGENT</b></div>
-        <div class="asset"><span>3 years</span><b>1,500,000 YAGENT</b></div>
-        <div class="asset"><span>2 years</span><b>1,000,000 YAGENT</b></div>
-        <div class="asset"><span>1 year</span><b>500,000 YAGENT</b></div>
-        <div class="asset"><span>Under 1 year</span><b>100,000 YAGENT</b></div>
         <div class="muted" style="font-size:11px;margin-top:8px">Estimate only — Telegram does not publish registration dates. Reward is based on your own Telegram account, once per user.</div>
       </div>
       <button class="btn" id="agecheckbtn" onclick="runAgeCheck()">🔍 Check my age</button>
@@ -842,7 +835,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       const oa=tgAge(OWN_ID); const rw=oa?ageReward(oa.years):100000;
       if(!OWN_ID){ toast("Open from Telegram to claim the age reward."); }
       else if (CS.age_claimed) toast("Age reward already claimed.");
-      else { CS.bal+=rw; CS.age_claimed=1; CS.age_reward=rw; addHist("🎂","Telegram age reward","+"+fmt(rw)+" YAGENT","staking"); save(); render(); successPop("Age Reward Claimed!", "+"+fmt(rw)+" YAGENT added!"); }
+      else { CS.bal+=rw; CS.age_claimed=1; CS.age_reward=rw; addHist("🎂","Telegram age reward","+"+fmt(rw)+" YAGENT","staking"); save(); render(); successPop("Age Reward Claimed!", "+"+fmt(rw)+" YAGENT added! · Balance: "+fmt(CS.bal)+" YAGENT"); toast("🎉 Age reward claimed: +"+fmt(rw)+" YAGENT"); }
     }
     else if (a==="claim"){
       if (CS.claimed) toast("Welcome bonus already claimed.");

@@ -850,21 +850,21 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       if(d.error==="stale_init_data"||d.error==="invalid_init_data") ledgerBanner(true);
       if(!(opts&&opts.quietErrors&&opts.quietErrors.indexOf(d.error)>=0))
         toast(d.message||"Server ledger error. Your balance was not changed.");
-      throw new Error(d.error||"ledger_error"); }
+      throw new Error(d.message||d.error||"ledger_error"); }
     ledgerBanner(false);
     if(!(opts&&opts.deferState)) applyServerState(d.state);
     return d;
   }
   window.webLogin = async function(auth){
     try{
-      const d=await ledger("web_login",{webAuth:auth});
+      const d=await ledger("web_login",{webAuth:auth},{deferState:true});
       if (d.webSession){
         try{ localStorage.setItem("yagent_web_session",d.webSession);
           localStorage.setItem("yagent_web_user",JSON.stringify(d.webUser||{})); }catch(e){}
         toast("Logged in with Telegram");
         setTimeout(()=>location.reload(),600);
       }
-    }catch(e){ toast("Telegram login failed. Please try again."); }
+    }catch(e){ toast("Telegram login failed: "+(e&&e.message?e.message:e)); }
   };
   async function findPaymentTx(amountNano,startedAt){
     const sender=window.tonUI&&window.tonUI.wallet?window.tonUI.wallet.account.address.toLowerCase():"";

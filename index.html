@@ -511,8 +511,6 @@
         <div class="asset"><span>2 years</span><b>1,000,000 YAGENT</b></div>
         <div class="asset"><span>1 year</span><b>500,000 YAGENT</b></div>
         <div class="asset"><span>Under 1 year</span><b>100,000 YAGENT</b></div>
-        <div class="muted" style="font-size:12px;margin-top:10px">Check another ID:</div>
-        <div style="display:flex;gap:8px;margin-top:6px"><input class="swap-in" id="age-input" type="number" placeholder="Telegram user ID" style="flex:1;margin:0"><button class="btn" style="padding:8px 12px;margin:0" onclick="checkAge()">Check</button></div>
         <div class="muted" style="font-size:11px;margin-top:8px">Estimate only — Telegram does not publish registration dates. Reward is based on your own Telegram account, once per user.</div>
       </div>
       <button class="btn" id="agecheckbtn" onclick="runAgeCheck()">🔍 Check my age</button>
@@ -664,11 +662,6 @@ function showAge(id){
   set("age-years", ageText(a));
   set("age-badge", a.badge);
 }
-function checkAge(){
-  const v=document.getElementById("age-input").value.trim();
-  if(!/^\d+$/.test(v)){ toast("Enter a numeric Telegram user ID"); return; }
-  showAge(Number(v));
-}
 let AGE_CHECKED=false;
 function runAgeCheck(){
   const scan=document.getElementById("age-scan"), res=document.getElementById("age-result"), btn=document.getElementById("agecheckbtn");
@@ -690,7 +683,7 @@ function runAgeCheck(){
 function ageTabOpen(){ if(!AGE_CHECKED) runAgeCheck(); }
 const OWN_ID=(tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user&&tg.initDataUnsafe.user.id)||q.get("uid")||"";
 function ageReward(years){ return years>=5?2500000:years==4?2000000:years==3?1500000:years==2?1000000:years==1?500000:100000; }
-(function(){ const inp=document.getElementById("age-input"); if(inp&&OWN_ID) inp.value=OWN_ID; if(OWN_ID) showAge(OWN_ID); })();
+(function(){ if(OWN_ID) showAge(OWN_ID); })();
 document.getElementById("refbtn").onclick=()=>{ if(S.ref){ navigator.clipboard && navigator.clipboard.writeText(S.ref); toast("Referral link copied"); } };
 document.getElementById("reflink").textContent = S.ref || "Open from the bot to get your link";
 document.getElementById("copyref").onclick=()=>{ if(S.ref){ navigator.clipboard && navigator.clipboard.writeText(S.ref); toast("Referral link copied"); } };

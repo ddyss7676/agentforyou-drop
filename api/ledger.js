@@ -1,0 +1,383 @@
+"use strict";
+/* Fresh server ledger for YAGENT mini app.
+   Fail-closed: requires DATABASE_URL/POSTGRES_URL + BOT_TOKEN env.
+   Client balances/amounts are never trusted for rewards. */
+const crypto = require("crypto");
+
+const WELCOME = 2000000;
+const REF_BONUS = 500000;
+const CHANNEL = process.env.REQUIRED_CHANNEL || "@yagentcoin";
+const TON_RECIPIENT = "UQC3w7H74maV3aDvxIhD3DVLuPM1FTtqNUb2zyeAUiZ5gsRp";
+const TON_RECIPIENT_RAW = "0:b7c3b1fbe26695dda0efc48843dc354bb8f335153b6a3546f6cf278052267982";
+const PACKS = {
+  10:{price:0.5,earn:500000,days:7,bonus:0},
+  50:{price:2.5,earn:2750000,days:7,bonus:0},
+  100:{price:5,earn:6000000,days:15,bonus:50},
+  500:{price:25,earn:35000000,days:15,bonus:250},
+  1000:{price:50,earn:75000000,days:30,bonus:500},
+};
+const NFT_TIERS = [
+  {key:"common",name:"Common",prize:2000000,odds:77},
+  {key:"rare",name:"Rare",prize:10000000,odds:15},
+  {key:"epic",name:"Epic",prize:50000000,odds:6},
+  {key:"legendary",name:"Legendary",prize:500000000,odds:2},
+];
+const SPIN_PRIZES = [50000,1000000,2000000,5000000,10000000];
+const TG_AGE=[[2768409,2013,11],[7679610,2013,12],[11538514,2014,1],[15835244,2014,2],[23646077,2014,2],[38015510,2014,3],[44634663,2014,5],[46145305,2014,5],[54845238,2014,9],[63263518,2014,10],[101260938,2015,3],[101323197,2015,3],[103151531,2015,6],[103258382,2015,6],[109393468,2015,8],[111220210,2015,8],[112594714,2015,8],[116812045,2015,8],[122600695,2015,8],[124872445,2015,8],[125828524,2015,10],[130029930,2015,10],[133909606,2015,10],[143445125,2015,12],[148670295,2016,1],[152079341,2016,1],[157242073,2016,1],[171295414,2016,3],[181783990,2016,4],[222021233,2016,6],[225034354,2016,6],[278941742,2016,9],[285253072,2016,10],[294851037,2016,11],[297621225,2016,12],[328594461,2016,12],[337808429,2017,2],[341546272,2017,2],[352940995,2017,2],[369669043,2017,3],[400169472,2017,7],[805158066,2019,7],[1974255900,2021,10],[5027000000,2021,12],[5170000000,2022,2],[5351000000,2022,5],[5469000000,2022,8],[5720000000,2022,11],[5870000000,2023,2],[6001000000,2023,5],[6523000000,2023,8],[6647000000,2023,11],[6718000000,2024,2],[7095000000,2024,5],[7358000000,2024,8],[7665000000,2024,11],[7908000000,2025,3],[8190000000,2025,8],[8355000000,2025,11]];
+
+let pool = null, schemaReady = null, deps = {};
+function config() {
+  return {
+    databaseUrl: process.env.DATABASE_URL || process.env.POSTGRES_URL || "",
+    botToken: process.env.BOT_TOKEN || "",
+  };
+}
+function getPool() {
+  if (deps.pool) return deps.pool;
+  if (pool) return pool;
+  const { Pool } = require("pg");
+  pool = new Pool({ connectionString: config().databaseUrl, max: 3,
+    ssl: /sslmode=disable/.test(config().databaseUrl) ? false : { rejectUnauthorized: false } });
+  return pool;
+}
+async function ensureSchema(client) {
+  if (schemaReady && !deps.pool) return schemaReady;
+  const run = (async () => {
+    await client.query(`CREATE TABLE IF NOT EXISTS ledger_users(
+      telegram_id BIGINT PRIMARY KEY,
+      balance BIGINT NOT NULL DEFAULT 0,
+      staked BIGINT NOT NULL DEFAULT 0,
+      usdt NUMERIC NOT NULL DEFAULT 0,
+      created_at BIGINT NOT NULL,
+      last_mining_collect BIGINT NOT NULL DEFAULT 0,
+      tap_day TEXT NOT NULL DEFAULT '',
+      tap_earned INTEGER NOT NULL DEFAULT 0,
+      tap_last_at BIGINT NOT NULL DEFAULT 0,
+      spins_used INTEGER NOT NULL DEFAULT 0,
+      refcount INTEGER NOT NULL DEFAULT 0,
+      ref_earned BIGINT NOT NULL DEFAULT 0,
+      welcome_claimed BOOLEAN NOT NULL DEFAULT FALSE,
+      age_claimed BOOLEAN NOT NULL DEFAULT FALSE,
+      stake_started BIGINT NOT NULL DEFAULT 0,
+      last_stake_collect BIGINT NOT NULL DEFAULT 0,
+      nft_counts JSONB NOT NULL DEFAULT '{}'::jsonb,
+      nft_free_used BOOLEAN NOT NULL DEFAULT FALSE,
+      packs JSONB NOT NULL DEFAULT '[]'::jsonb)`);
+    await client.query(`CREATE TABLE IF NOT EXISTS ledger_entries(
+      id BIGSERIAL PRIMARY KEY,
+      idempotency_key TEXT UNIQUE NOT NULL,
+      telegram_id BIGINT NOT NULL,
+      type TEXT NOT NULL,
+      amount BIGINT NOT NULL DEFAULT 0,
+      meta JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at BIGINT NOT NULL)`);
+    await client.query(`CREATE TABLE IF NOT EXISTS payment_txs(
+      tx_hash TEXT PRIMARY KEY,
+      telegram_id BIGINT NOT NULL,
+      purpose TEXT NOT NULL,
+      amount_nano BIGINT NOT NULL,
+      created_at BIGINT NOT NULL)`);
+  })();
+  if (!deps.pool) schemaReady = run;
+  return run;
+}
+function validateInitData(initData, botToken, nowSec) {
+  if (!initData || typeof initData !== "string" || initData.length > 8192) throw httpErr(401,"invalid_init_data","Open this from Telegram.");
+  const params = new URLSearchParams(initData);
+  const hash = params.get("hash") || "";
+  if (!/^[0-9a-f]{64}$/i.test(hash)) throw httpErr(401,"invalid_init_data","Invalid Telegram session.");
+  params.delete("hash");
+  const check = [...params.entries()].sort(([a],[b])=>a.localeCompare(b))
+    .map(([k,v])=>`${k}=${v}`).join("\n");
+  const secret = crypto.createHmac("sha256","WebAppData").update(botToken).digest();
+  const calc = crypto.createHmac("sha256",secret).update(check).digest("hex");
+  if (!crypto.timingSafeEqual(Buffer.from(calc), Buffer.from(hash.toLowerCase())))
+    throw httpErr(401,"invalid_init_data","Invalid Telegram session.");
+  const authDate = Number(params.get("auth_date") || 0);
+  if (!authDate || Math.abs(nowSec - authDate) > 86400)
+    throw httpErr(401,"stale_init_data","Telegram session expired. Reopen the mini app.");
+  let user;
+  try { user = JSON.parse(params.get("user") || "null"); } catch { user = null; }
+  if (!user || !Number.isSafeInteger(user.id) || user.id <= 0)
+    throw httpErr(401,"invalid_init_data","Invalid Telegram user.");
+  return user;
+}
+function httpErr(status, code, message) { const e = new Error(message); e.status=status; e.code=code; return e; }
+function todayWIB(nowMs) {
+  return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jakarta"}).format(new Date(nowMs));
+}
+function levelOf(st) {
+  if (st >= 250000000) return ["Platinum",0.002];
+  if (st >= 50000000) return ["Gold",0.0015];
+  if (st >= 5000000) return ["Silver",0.001];
+  return ["Bronze",0.0005];
+}
+function activePacks(u, now) { return (u.packs||[]).filter(p=>Number(p.exp)>now); }
+function earnRate(u, now) { return 50000 + activePacks(u,now).reduce((s,p)=>s+Number(p.earn||0),0); }
+function hashNow(u, now) { return 1 + activePacks(u,now).reduce((s,p)=>s+Number(p.hp||0),0); }
+function miningAccrued(u, now) {
+  const start = Number(u.last_mining_collect) || Number(u.created_at) || now;
+  return earnRate(u,now) * Math.max(0, now-start) / 86400;
+}
+function stakeAccrued(u, now) {
+  const st = Number(u.staked||0); if (!st) return 0;
+  const [,rate] = levelOf(st);
+  const start = Number(u.last_stake_collect) || Number(u.stake_started) || now;
+  return st * rate * Math.max(0, now-start) / 86400;
+}
+function ageYears(id, nowMs) {
+  const now = new Date(nowMs), nowM = now.getFullYear()*12 + now.getMonth()+1;
+  let m;
+  if (id < TG_AGE[0][0]) m = 2013*12+8;
+  else if (id >= TG_AGE[TG_AGE.length-1][0]) {
+    const p0=TG_AGE[TG_AGE.length-2], p1=TG_AGE[TG_AGE.length-1];
+    const rate=((p1[1]*12+p1[2])-(p0[1]*12+p0[2]))/(p1[0]-p0[0]);
+    m=Math.min(nowM, Math.round((p1[1]*12+p1[2])+(id-p1[0])*rate));
+  } else {
+    for (let i=1;i<TG_AGE.length;i++) if (id<=TG_AGE[i][0]) {
+      const a=TG_AGE[i-1], b=TG_AGE[i], f=(id-a[0])/(b[0]-a[0]);
+      m=Math.round((a[1]*12+a[2])+f*((b[1]*12+b[2])-(a[1]*12+a[2]))); break;
+    }
+  }
+  return Math.floor(Math.max(0, nowM-m)/12);
+}
+function ageReward(years){return years>=5?2500000:years===4?2000000:years===3?1500000:years===2?1000000:years===1?500000:100000;}
+function spinPrize(r) {
+  if (r<0.60) return [0,SPIN_PRIZES[0]];
+  if (r<0.85) return [1,SPIN_PRIZES[1]];
+  if (r<0.95) return [2,SPIN_PRIZES[2]];
+  if (r<0.99) return [3,SPIN_PRIZES[3]];
+  return [4,SPIN_PRIZES[4]];
+}
+function nftTier(r100) {
+  let roll=r100;
+  for (const t of NFT_TIERS) { if (roll<t.odds) return t; roll-=t.odds; }
+  return NFT_TIERS[0];
+}
+function publicState(u, now) {
+  const bal=Number(u.balance||0), st=Number(u.staked||0);
+  const [lvl,rate]=levelOf(st);
+  const tapDay=todayWIB(now*1000);
+  return {
+    bal, st, usdt:Number(u.usdt||0), claimed:u.welcome_claimed?1:0, ch:0,
+    age_claimed:u.age_claimed?1:0, lvl, daily:st*rate, acc:stakeAccrued(u,now),
+    welcome:WELCOME, tap_earned:u.tap_day===tapDay?Number(u.tap_earned||0):0, tap_day:tapDay,
+    spins_used:Number(u.spins_used||0), refcount:Number(u.refcount||0),
+    ref_earned:Number(u.ref_earned||0), synced_ref:Number(u.ref_earned||0),
+    nft_counts:u.nft_counts||{}, nft_free_used:u.nft_free_used?1:0,
+    packs:activePacks(u,now), hash:hashNow(u,now), earn_rate:earnRate(u,now),
+    mine_last:Number(u.last_mining_collect)||Number(u.created_at)||now,
+    mine_accrued:miningAccrued(u,now),
+    stake_ts:Number(u.stake_started||0), last_collect:Number(u.last_stake_collect||0),
+    server_time:now,
+  };
+}
+async function telegramCall(method, params) {
+  if (deps.telegramCall) return deps.telegramCall(method, params);
+  const r = await fetch(`https://api.telegram.org/bot${config().botToken}/${method}`, {
+    method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(params)});
+  return r.json();
+}
+async function checkChannel(uid) {
+  if (!CHANNEL) return true;
+  const d = await telegramCall("getChatMember",{chat_id:CHANNEL,user_id:uid});
+  const st = d && d.result && d.result.status;
+  return ["member","administrator","creator"].includes(st);
+}
+async function verifyPayment(txHash, amountNano, now) {
+  if (!/^[0-9a-fA-F]{64}$/.test(txHash||""))
+    throw httpErr(400,"payment_required","Payment transaction not found yet. Wait a few seconds and try again.");
+  let data;
+  if (deps.tonapiEvents) data = await deps.tonapiEvents();
+  else {
+    const r = await fetch(`https://tonapi.io/v2/accounts/${TON_RECIPIENT}/events?limit=50`);
+    if (!r.ok) throw httpErr(502,"payment_check_failed","Payment verification is unavailable right now.");
+    data = await r.json();
+  }
+  const want = txHash.toLowerCase();
+  for (const ev of data.events||[]) {
+    const ids=[String(ev.event_id||"").toLowerCase(),
+      ...(ev.actions||[]).flatMap(a=>(a.base_transactions||[]).map(x=>String(x).toLowerCase()))];
+    if (!ids.includes(want)) continue;
+    const ts=Number(ev.timestamp||0);
+    if (!ts || now-ts>3600 || ts-now>300)
+      throw httpErr(400,"payment_stale","Payment transaction is too old.");
+    for (const a of ev.actions||[]) {
+      if (a.type!=="TonTransfer") continue;
+      const t=a.TonTransfer||{};
+      const recipient=((t.recipient||{}).address||"").toLowerCase();
+      if (recipient===TON_RECIPIENT_RAW && String(t.amount)===String(amountNano))
+        return true;
+    }
+    throw httpErr(400,"payment_mismatch","Payment amount or recipient does not match.");
+  }
+  throw httpErr(400,"payment_not_found","Payment transaction not found yet. Wait a few seconds and try again.");
+}
+
+async function handle(body) {
+  const cfg=config();
+  if (!cfg.databaseUrl || !cfg.botToken)
+    throw httpErr(503,"ledger_not_configured",
+      "Server ledger is not configured yet. Balances and earnings are paused until the database is connected.");
+  const now = Math.floor((deps.nowMs?deps.nowMs():Date.now())/1000);
+  const user = validateInitData(body && body.initData, cfg.botToken, now);
+  const uid=user.id;
+  const action=String((body&&body.action)||"state");
+  const idem=String((body&&body.idempotencyKey)||"");
+  if (action!=="state" && !/^[A-Za-z0-9_-]{8,128}$/.test(idem))
+    throw httpErr(400,"bad_idempotency_key","Missing request key. Try again.");
+  const client=await getPool().connect();
+  try {
+    await ensureSchema(client);
+    await client.query("BEGIN");
+    await client.query(
+      `INSERT INTO ledger_users(telegram_id,created_at,last_mining_collect)
+       VALUES($1,$2,$2) ON CONFLICT (telegram_id) DO NOTHING`,[uid,now]);
+    let u=(await client.query("SELECT * FROM ledger_users WHERE telegram_id=$1 FOR UPDATE",[uid])).rows[0];
+    if (action!=="state") {
+      const prev=(await client.query(
+        "SELECT type,amount,meta FROM ledger_entries WHERE idempotency_key=$1",[idem])).rows[0];
+      if (prev) {
+        await client.query("COMMIT");
+        return {ok:true,state:publicState(u,now),result:prev.meta||{},message:"Already processed."};
+      }
+    }
+    let amount=0, result={}, message="OK";
+    const upd=async(sql,params)=>{ await client.query(sql,params); };
+    const reload=async()=>{ u=(await client.query("SELECT * FROM ledger_users WHERE telegram_id=$1",[uid])).rows[0]; };
+
+    if (action==="state") { /* no mutation */ }
+    else if (action==="welcome") {
+      if (u.welcome_claimed) throw httpErr(409,"already_claimed","Welcome bonus already claimed.");
+      if (!(await checkChannel(uid))) throw httpErr(403,"join_channel","Join the channel first, then claim the bonus.");
+      amount=WELCOME;
+      await upd("UPDATE ledger_users SET balance=balance+$2,welcome_claimed=TRUE WHERE telegram_id=$1",[uid,amount]);
+      message=`🎉 Welcome bonus ${WELCOME.toLocaleString("en-US")} YAGENT added!`;
+    } else if (action==="age") {
+      if (u.age_claimed) throw httpErr(409,"already_claimed","Age reward already claimed.");
+      amount=ageReward(ageYears(uid,now*1000)); result={amount};
+      await upd("UPDATE ledger_users SET balance=balance+$2,age_claimed=TRUE WHERE telegram_id=$1",[uid,amount]);
+      message=`🎉 Age reward ${amount.toLocaleString("en-US")} YAGENT added!`;
+    } else if (action==="mining_collect") {
+      amount=Math.floor(miningAccrued(u,now));
+      if (amount<1) throw httpErr(409,"below_minimum","Mined amount is still below 1 YAGENT. Keep mining!");
+      await upd("UPDATE ledger_users SET balance=balance+$2,last_mining_collect=$3 WHERE telegram_id=$1",[uid,amount,now]);
+      result={amount}; message=`⛏️ Mining collected: +${amount.toLocaleString("en-US")} YAGENT`;
+    } else if (action==="tap") {
+      const count=Number(body.count);
+      if (!Number.isInteger(count)||count<1||count>1000) throw httpErr(400,"bad_tap_count","Invalid tap batch.");
+      const day=todayWIB(now*1000);
+      const earned=u.tap_day===day?Number(u.tap_earned||0):0;
+      const lastTap=Number(u.tap_last_at||0);
+      const elapsed=lastTap?Math.max(0,now-lastTap):0;
+      const allowed=100+elapsed*20;
+      amount=Math.min(count,Math.max(0,10000-earned),allowed);
+      if (amount<1) throw httpErr(409,"tap_limit","Tap limit reached: 10,000 YAGENT");
+      await upd("UPDATE ledger_users SET balance=balance+$2,tap_day=$3,tap_earned=$4,tap_last_at=$5 WHERE telegram_id=$1",
+        [uid,amount,day,earned+amount,now]);
+      result={amount,tap_earned:earned+amount}; message=`+${amount} YAGENT`;
+    } else if (action==="spin") {
+      const earned=1+Math.floor(Number(u.refcount||0)/2);
+      if (Number(u.spins_used||0)>=earned) throw httpErr(409,"no_spins","Invite 2 friends to earn another spin!");
+      const r=deps.random?deps.random():crypto.randomInt(0,1000000)/1000000;
+      const [index,prize]=spinPrize(r); amount=prize; result={amount:prize,index};
+      await upd("UPDATE ledger_users SET balance=balance+$2,spins_used=spins_used+1 WHERE telegram_id=$1",[uid,prize]);
+      message=`🎡 You won ${prize.toLocaleString("en-US")} YAGENT!`;
+    } else if (action==="stake") {
+      const amt=Math.floor(Number(body.amount));
+      if (!Number.isSafeInteger(amt)||amt<1) throw httpErr(400,"bad_amount","Enter a YAGENT amount to stake.");
+      const acc=Math.floor(stakeAccrued(u,now));
+      if (amt>Number(u.balance)+acc) throw httpErr(409,"insufficient","Insufficient YAGENT balance.");
+      amount=amt; result={amount:amt,accrued:acc};
+      await upd(`UPDATE ledger_users SET balance=balance+$3-$2,staked=staked+$2,
+        stake_started=CASE WHEN stake_started=0 THEN $4 ELSE stake_started END,
+        last_stake_collect=$4 WHERE telegram_id=$1`,[uid,amt,acc,now]);
+      message=`🔒 ${amt.toLocaleString("en-US")} YAGENT staked for 30 days.`;
+    } else if (action==="stake_collect") {
+      amount=Math.floor(stakeAccrued(u,now));
+      if (amount<1) throw httpErr(409,"below_minimum","Profit is still below 1 YAGENT. Minimum collect is 1 YAGENT.");
+      await upd("UPDATE ledger_users SET balance=balance+$2,last_stake_collect=$3 WHERE telegram_id=$1",[uid,amount,now]);
+      result={amount}; message=`✅ Profit ${amount.toLocaleString("en-US")} YAGENT added.`;
+    } else if (action==="unstake") {
+      const st=Number(u.staked||0);
+      if (!st || now < Number(u.stake_started||0)+30*86400) throw httpErr(409,"not_matured","No matured staking yet.");
+      amount=st; result={amount:st};
+      await upd("UPDATE ledger_users SET balance=balance+$2,staked=0,stake_started=0,last_stake_collect=0 WHERE telegram_id=$1",[uid,st]);
+      message=`✅ ${st.toLocaleString("en-US")} YAGENT returned to your balance.`;
+    } else if (action==="nft_draw") {
+      if (u.nft_free_used) {
+        await verifyPayment(body.txHash,1000000000,now);
+        await client.query(`INSERT INTO payment_txs(tx_hash,telegram_id,purpose,amount_nano,created_at)
+          VALUES($1,$2,'nft_draw',1000000000,$3)`,[String(body.txHash).toLowerCase(),uid,now]);
+      }
+      const r=(deps.random?deps.random():crypto.randomInt(0,1000000)/1000000)*100;
+      const tier=nftTier(r);
+      const counts={...(u.nft_counts||{})}; counts[tier.key]=Number(counts[tier.key]||0)+1;
+      await upd("UPDATE ledger_users SET nft_counts=$2::jsonb,nft_free_used=TRUE WHERE telegram_id=$1",
+        [uid,JSON.stringify(counts)]);
+      result={tier:tier.key,name:tier.name,prize:tier.prize};
+      message=`🎴 ${tier.name} NFT drawn. Burn it for ${tier.prize.toLocaleString("en-US")} YAGENT.`;
+    } else if (action==="nft_burn") {
+      const tier=NFT_TIERS.find(t=>t.key===body.tier);
+      if (!tier) throw httpErr(400,"bad_tier","Unknown NFT tier.");
+      const counts={...(u.nft_counts||{})};
+      if (Number(counts[tier.key]||0)<1) throw httpErr(409,"not_owned","You do not own this NFT.");
+      counts[tier.key]=Number(counts[tier.key])-1; amount=tier.prize;
+      await upd("UPDATE ledger_users SET balance=balance+$2,nft_counts=$3::jsonb WHERE telegram_id=$1",
+        [uid,amount,JSON.stringify(counts)]);
+      result={amount,tier:tier.key,name:tier.name};
+      message=`🔥 ${tier.name} NFT burned: +${amount.toLocaleString("en-US")} YAGENT`;
+    } else if (action==="hash_buy") {
+      const pack=PACKS[Number(body.pack)];
+      if (!pack) throw httpErr(400,"bad_pack","Unknown hash pack.");
+      const nano=Math.round(pack.price*1e9);
+      await verifyPayment(body.txHash,nano,now);
+      await client.query(`INSERT INTO payment_txs(tx_hash,telegram_id,purpose,amount_nano,created_at)
+        VALUES($1,$2,'hash_buy',$3,$4)`,[String(body.txHash).toLowerCase(),uid,nano,now]);
+      const hp=Number(body.pack)+pack.bonus;
+      const packs=[...activePacks(u,now),{hp,earn:pack.earn,exp:now+pack.days*86400,pack:Number(body.pack)}];
+      await upd("UPDATE ledger_users SET packs=$2::jsonb WHERE telegram_id=$1",[uid,JSON.stringify(packs)]);
+      result={hp,earn:pack.earn,days:pack.days,bonus:pack.bonus};
+      message=`⚡ Hash power added: +${hp} GH/s for ${pack.days} days.`;
+    } else if (action==="swap") {
+      const amt=Math.floor(Number(body.amount));
+      if (!Number.isSafeInteger(amt)||amt<1) throw httpErr(400,"bad_amount","Enter a YAGENT amount to swap.");
+      if (amt>Number(u.balance)) throw httpErr(409,"insufficient","Insufficient YAGENT balance.");
+      amount=-amt; result={amount:amt,usdt:amt/400000};
+      await upd("UPDATE ledger_users SET balance=balance-$2,usdt=usdt+$3 WHERE telegram_id=$1",[uid,amt,amt/400000]);
+      message=`⇄ Swapped ${amt.toLocaleString("en-US")} YAGENT to USDT.`;
+    } else {
+      throw httpErr(400,"unknown_action","Unknown action.");
+    }
+
+    if (action!=="state") {
+      await client.query(`INSERT INTO ledger_entries(idempotency_key,telegram_id,type,amount,meta,created_at)
+        VALUES($1,$2,$3,$4,$5::jsonb,$6)`,
+        [idem,uid,action,amount,JSON.stringify(result),now]);
+      await reload();
+    }
+    await client.query("COMMIT");
+    return {ok:true,state:publicState(u,now),result,message};
+  } catch (e) {
+    try { await client.query("ROLLBACK"); } catch {}
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+module.exports = async (req,res) => {
+  res.setHeader("Cache-Control","no-store");
+  if (req.method!=="POST") return res.status(405).json({ok:false,error:"method_not_allowed",message:"Use POST."});
+  try {
+    const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):(req.body||{});
+    const out=await handle(body);
+    return res.status(200).json(out);
+  } catch(e) {
+    const status=e.status||500;
+    return res.status(status).json({ok:false,error:e.code||"ledger_error",
+      message:status>=500&&!e.code?"Server ledger error. Try again later.":e.message});
+  }
+};
+module.exports._test={validateInitData,spinPrize,nftTier,ageYears,ageReward,miningAccrued,stakeAccrued,publicState,handle,verifyPayment,
+  setDeps(d){deps=d||{};},config};

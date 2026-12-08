@@ -767,58 +767,32 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       stake_ts:st.stake_ts||0,last_collect:st.last_collect||0,hist:hist};
     ledgerReady=true; save(); render();
   }
-  function ledgerApiBase(){
-    // Bot param wins and replaces any stale stored tunnel base. An explicit
-    // empty api param means the tunnel was down when issued: clear stale.
-    if(q.has("api")){
-      const fromUrl=(q.get("api")||"").replace(/\/$/,"");
-      try{ if(/^https:\/\//.test(fromUrl)) localStorage.setItem("ledger_api",fromUrl);
-           else localStorage.removeItem("ledger_api"); }catch(e){}
-      return /^https:\/\//.test(fromUrl)?fromUrl:"";
-    }
-    try{ const v=(localStorage.getItem("ledger_api")||"").replace(/\/$/,"");
-         return /^https:\/\//.test(v)?v:""; }catch(e){ return ""; }
-  }
-  function ledgerSession(){
-    const fromUrl={uid:q.get("uid")||"",sig:q.get("sig")||"",exp:q.get("exp")||""};
-    if(fromUrl.sig){ try{ localStorage.setItem("ledger_session",JSON.stringify(fromUrl)); }catch(e){} return fromUrl; }
-    if(q.has("uid")){ try{ localStorage.removeItem("ledger_session"); }catch(e){} return fromUrl; }
-    try{ return JSON.parse(localStorage.getItem("ledger_session")||"{}"); }catch(e){ return {}; }
-  }
   function ledgerBanner(show){
     let el=document.getElementById("ledger-banner");
     if(!el){
       el=document.createElement("div"); el.id="ledger-banner";
       el.style.cssText="position:fixed;left:12px;right:12px;bottom:96px;z-index:10;background:#2e1065;border:1px solid #8b5cf6;color:#ede9fe;border-radius:14px;padding:12px 14px;font-size:14px;text-align:center;box-shadow:0 10px 24px #00000066;display:none";
-      el.innerHTML='Server ledger is unavailable right now. Your balance was not changed.<br><button id="ledger-refresh" style="margin-top:8px;background:#8b5cf6;color:#fff;border:0;border-radius:999px;padding:8px 16px;font-size:14px">Refresh via bot</button>';
+      el.innerHTML='Server ledger is unavailable right now. Your balance was not changed.<br><button id="ledger-refresh" style="margin-top:8px;background:#8b5cf6;color:#fff;border:0;border-radius:999px;padding:8px 16px;font-size:14px">Retry</button>';
       document.body.appendChild(el);
-      document.getElementById("ledger-refresh").onclick=()=>{
-        const u="https://t.me/theagentyoubot";
-        if(tg&&tg.openTelegramLink) tg.openTelegramLink(u); else window.open(u,"_blank");
-      };
+      document.getElementById("ledger-refresh").onclick=()=>{ ledger("state").catch(()=>{}); };
     }
     el.style.display=show?"block":"none";
   }
   async function ledger(action,extra,opts){
     if(!tg||!tg.initData){ toast("Open this from Telegram to load your server balance."); throw new Error("no_init_data"); }
-    const base=ledgerApiBase();
-    if(!base){ ledgerBanner(true); toast("Server ledger is paused right now. Open the mini app from the bot again."); throw new Error("ledger_paused"); }
-    const sess=ledgerSession();
     const idem=idemKey(); // reused on retry: server idempotency prevents double credit
     let d=null,lastErr=null;
     for(let attempt=0;attempt<2&&!d;attempt++){
       try{
-        // X-Pinggy-No-Screen: free Pinggy serves an HTML screening page to
-        // browser user-agents; this header makes it pass API fetches through.
-        const r=await fetch(base+"/ledger",{method:"POST",
-          headers:{"Content-Type":"application/json","X-Pinggy-No-Screen":"1"},
-          body:JSON.stringify(Object.assign({initData:tg.initData,uid:Number(sess.uid||0),sig:sess.sig||"",exp:Number(sess.exp||0),action:action,idempotencyKey:idem},extra||{}))});
+        const r=await fetch("/api/ledger",{method:"POST",
+          headers:{"Content-Type":"application/json"},
+          body:JSON.stringify(Object.assign({initData:tg.initData,action:action,idempotencyKey:idem},extra||{}))});
         const text=await r.text();
         try{ d=JSON.parse(text); }catch(e){ throw new Error("ledger_non_json"); }
       }catch(e){ lastErr=e; if(attempt===0) await new Promise(res=>setTimeout(res,800)); }
     }
     if(!d){ ledgerBanner(true); toast("Server ledger is unavailable right now. Your balance was not changed."); throw lastErr||new Error("ledger_unavailable"); }
-    if(!d.ok){ if(d.error==="invalid_session"||d.error==="stale_init_data") ledgerBanner(true);
+    if(!d.ok){ if(d.error==="stale_init_data"||d.error==="invalid_init_data") ledgerBanner(true);
       toast(d.message||"Server ledger error. Your balance was not changed."); throw new Error(d.error||"ledger_error"); }
     ledgerBanner(false);
     if(!(opts&&opts.deferState)) applyServerState(d.state);
@@ -1218,7 +1192,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     if (/^(UQ|EQ)[A-Za-z0-9_-]{46}$/.test(a)){ h.textContent="✓ Valid GRAM address"; h.classList.add("ok"); }
     else { h.textContent="Enter a valid GRAM address (UQ… or EQ…, 48 characters)"; h.classList.remove("ok"); }
   };
-  window.withdrawYagent = function(){
+  window.withdrawYagent = async function(){
     const addr=document.getElementById("send-addr").value.trim();
     if (!/^(UQ|EQ)[A-Za-z0-9_-]{46}$/.test(addr)){ toast("Enter a valid UQ/EQ GRAM address"); return; }
     const amtRaw=document.getElementById("send-amt").value.trim();
@@ -1226,7 +1200,10 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     if (!amtRaw || !Number.isInteger(amt) || amt<1){ toast("Enter a whole YAGENT amount"); return; }
     if (amt<10000){ toast("Minimum withdraw is 10,000 YAGENT"); return; }
     if (amt>S.bal){ toast("Insufficient Verified Balance ("+fmt(S.bal)+" YAGENT)"); return; }
-    const start="wd_"+addr+"_"+amt.toString(36);
+    let d;
+    try{ d=await ledger("withdraw_reserve",{wallet:addr,amount:amt}); }
+    catch(e){ return; }
+    const start="wr_"+d.result.reservation;
     const link="https://t.me/theagentyoubot?start="+start;
     toast("Opening bot to sign your withdraw claim…");
     if (tg && tg.openTelegramLink) tg.openTelegramLink(link);
@@ -1398,7 +1375,11 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       hash:1,earn_rate:50000,mine_last:nowS(),stake_ts:0,last_collect:0,hist:oldHist};
     render();
     document.getElementById("bal").textContent="…";
-    try{ await ledger("state"); }
+    try{
+      const mig=q.get("mig")||"";
+      if(mig) await ledger("migrate",{mig:mig});
+      else await ledger("state");
+    }
     catch(e){ document.getElementById("bal").textContent="0"; }
   });
 })();

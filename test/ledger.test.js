@@ -27,16 +27,40 @@ class FakeClient{
       return {rows:[],rowCount:1};
     }
     if(sql.includes("SELECT * FROM ledger_users")) return {rows:[{...d.user}]};
+    if(sql.includes("SELECT id FROM ledger_entries")){
+      return {rows:d.entries.has(params[0])?[{id:1}]:[]};
+    }
     if(sql.includes("SELECT type,amount,meta FROM ledger_entries")){
       const e=d.entries.get(params[0]); return {rows:e?[e]:[]};
+    }
+    if(sql.includes("FROM withdraw_reservations")){
+      let rows=[...d.reservations.values()];
+      if(sql.includes("status='reserved'")) rows=rows.filter(r=>r.telegram_id===params[0]&&r.status==="reserved"&&r.expires_at<params[1]);
+      else rows=rows.filter(r=>r.id===params[0]);
+      return {rows:rows.map(r=>({...r}))};
+    }
+    if(sql.includes("INSERT INTO withdraw_reservations")){
+      d.reservations.set(params[0],{id:params[0],telegram_id:params[1],wallet:params[2],
+        amount:params[3],balance_after:params[4],status:"reserved",created_at:params[5],expires_at:params[6]});
+      return {rows:[],rowCount:1};
+    }
+    if(sql.includes("UPDATE withdraw_reservations")){
+      const r=d.reservations.get(params[0]);
+      if(r) r.status=sql.includes("'consumed'")?"consumed":"refunded";
+      return {rows:[],rowCount:r?1:0};
     }
     if(sql.includes("INSERT INTO payment_txs")){
       if(d.payments.has(params[0])) throw new Error("unique violation");
       d.payments.add(params[0]); return {rows:[],rowCount:1};
     }
     if(sql.includes("INSERT INTO ledger_entries")){
-      d.entries.set(params[0],{type:params[2],amount:params[3],meta:JSON.parse(params[4])});
-      return {rows:[],rowCount:1};
+      if(d.entries.has(params[0])){
+        if(sql.includes("ON CONFLICT")) return {rows:[],rowCount:0};
+        throw new Error("unique violation");
+      }
+      const meta=params.length>5?JSON.parse(params[4]):{};
+      d.entries.set(params[0],{type:params[2],amount:params[3],meta});
+      return {rows:sql.includes("RETURNING")?[{id:1}]:[],rowCount:1};
     }
     if(sql.includes("UPDATE ledger_users")){
       const u=d.user;
@@ -52,14 +76,33 @@ class FakeClient{
       else if(sql.includes("last_stake_collect=$3")){u.balance+=params[1];u.last_stake_collect=params[2];}
       else if(sql.includes("staked=0")){u.balance+=params[1];u.staked=0;u.stake_started=0;u.last_stake_collect=0;}
       else if(sql.includes("staked=staked+$2")){u.balance+=params[2]-params[1];u.staked+=params[1];if(!u.stake_started)u.stake_started=params[3];u.last_stake_collect=params[3];}
+      else if(sql.includes("balance=balance+$2, staked=staked+$3")){
+        u.balance+=params[1];u.staked+=params[2];u.usdt+=params[3];
+        u.welcome_claimed=u.welcome_claimed||params[4];u.age_claimed=u.age_claimed||params[5];
+        u.spins_used=Math.max(u.spins_used,params[6]);u.refcount=Math.max(u.refcount,params[7]);
+        u.ref_earned=Math.max(u.ref_earned,params[8]);u.nft_counts=JSON.parse(params[9]);
+        u.nft_free_used=u.nft_free_used||params[10];u.packs=JSON.parse(params[11]);
+        if(!u.stake_started)u.stake_started=params[12];
+        if(!u.last_stake_collect)u.last_stake_collect=params[13];
+        u.last_mining_collect=Math.max(u.last_mining_collect,params[14]);}
+      else if(sql.includes("refcount=refcount+1")){u.balance+=params[1];u.refcount++;u.ref_earned+=params[1];}
+      else if(sql.includes("balance=balance-$2")){u.balance-=params[1];}
+      else if(sql.includes("balance=balance+$2")){u.balance+=params[1];}
       return {rows:[],rowCount:1};
     }
     throw new Error("unhandled SQL: "+sql);
   }
 }
+const signerKeys=crypto.generateKeyPairSync("ed25519");
+const signerPubHex=signerKeys.publicKey.export({format:"der",type:"spki"}).subarray(-32).toString("hex");
+function signPayload(domain,obj){
+  const b64=Buffer.from(JSON.stringify(obj)).toString("base64url");
+  const sig=crypto.sign(null,Buffer.from(domain+"."+b64),signerKeys.privateKey).toString("hex");
+  return {payload:b64,sig};
+}
 function setup(opts={}){
-  const db={user:null,entries:new Map(),payments:new Set()};
-  T.setDeps({pool:{connect:async()=>new FakeClient(db)},
+  const db={user:null,entries:new Map(),payments:new Set(),reservations:new Map()};
+  T.setDeps({signerPubkeyHex:signerPubHex,pool:{connect:async()=>new FakeClient(db)},
     telegramCall:async()=>({ok:true,result:{status:opts.member===false?"left":"member"}}),
     random:()=>opts.random??0, nowMs:()=>NOW*1000,
     tonapiEvents:async()=>opts.events||{events:[]}});
@@ -127,4 +170,61 @@ test("payment verification rejection and NFT free draw/burn",async()=>{
   assert.equal(d.result.tier,"common");
   const b=await call("nft_burn",{tier:"common"});
   assert.equal(b.result.amount,2000000);
+});
+
+const WALLET="UQDJOCHOsRM8120NFxy-Ff3-XPZwimBkXLj6aZuGVthX7xOj";
+test("withdraw reserve debits Neon, bot consume/refund signed",async()=>{
+  const db=setup(); await call("state"); db.user.balance=100000;
+  assert.equal(T.validWallet(WALLET),true);
+  assert.equal(T.validWallet("UQ"+"A".repeat(46)),false);
+  await assert.rejects(()=>call("withdraw_reserve",{wallet:WALLET,amount:9999}),/Minimum withdraw/);
+  const r=await call("withdraw_reserve",{wallet:WALLET,amount:25000},"reserve-key-1");
+  assert.equal(r.state.bal,75000);
+  const rid=r.result.reservation;
+  const again=await call("withdraw_reserve",{wallet:WALLET,amount:25000},"reserve-key-1");
+  assert.equal(again.result.reservation,rid); assert.equal(db.user.balance,75000);
+  // unsigned / wrong-signer consume rejected
+  await assert.rejects(()=>T.handle({action:"bot_consume_reservation",payload:"e30",sig:"0".repeat(128)}),/Invalid signed/);
+  const c=await T.handle({action:"bot_consume_reservation",
+    ...signPayload("yagent-reservation-v1",{id:rid,uid:123,exp:NOW})});
+  assert.equal(c.reservation.amount,25000); assert.equal(c.reservation.wallet,WALLET);
+  const c2=await T.handle({action:"bot_consume_reservation",
+    ...signPayload("yagent-reservation-v1",{id:rid,uid:123,exp:NOW})});
+  assert.equal(c2.reservation.already,true);
+  const rf=await T.handle({action:"bot_refund_reservation",
+    ...signPayload("yagent-reservation-v1",{id:rid,uid:123,exp:NOW})});
+  assert.equal(rf.reservation.status,"refunded"); assert.equal(db.user.balance,100000);
+  await T.handle({action:"bot_refund_reservation",
+    ...signPayload("yagent-reservation-v1",{id:rid,uid:123,exp:NOW})});
+  assert.equal(db.user.balance,100000); // refund once only
+});
+test("expired reservation auto-refunds on state",async()=>{
+  const db=setup(); await call("state"); db.user.balance=50000;
+  const r=await call("withdraw_reserve",{wallet:WALLET,amount:10000});
+  db.reservations.get(r.result.reservation).expires_at=NOW-1;
+  const st=await call("state");
+  assert.equal(st.state.bal,50000);
+});
+test("migration signed once, bound to user",async()=>{
+  const db=setup(); await call("state");
+  const mig=signPayload("yagent-migrate-v1",{uid:123,exp:NOW+3600,bal:123947,st:1500009,
+    claimed:1,age_claimed:1,spins_used:0,refcount:2,ref_earned:0,
+    nft_counts:{common:1},nft_free_used:1,packs:[],stake_ts:NOW-100,last_collect:NOW-100,mine_last:NOW-50});
+  const tok=mig.payload+"."+mig.sig;
+  const m=await call("migrate",{mig:tok},"migrate-key-1");
+  assert.equal(m.result.migrated,true); assert.equal(m.state.bal,123947); assert.equal(m.state.st,1500009);
+  const m2=await call("migrate",{mig:tok},"migrate-key-2");
+  assert.equal(m2.result.already,true); assert.equal(db.user.balance,123947);
+  const bad=signPayload("yagent-migrate-v1",{uid:999,exp:NOW+3600,bal:5,st:0});
+  await assert.rejects(()=>call("migrate",{mig:bad.payload+"."+bad.sig},"migrate-key-3"),/does not match/);
+});
+test("bot credit referral/refund idempotent, caps enforced",async()=>{
+  const db=setup(); await call("state");
+  const p=signPayload("yagent-bot-credit-v1",{uid:123,amount:500000,type:"referral",idem:"referral-999",exp:NOW});
+  const a=await T.handle({action:"bot_credit",...p});
+  assert.equal(a.applied,true); assert.equal(db.user.balance,500000); assert.equal(db.user.refcount,1);
+  const b=await T.handle({action:"bot_credit",...p});
+  assert.equal(b.applied,false); assert.equal(db.user.balance,500000);
+  const over=signPayload("yagent-bot-credit-v1",{uid:123,amount:500001,type:"referral",idem:"referral-1000",exp:NOW});
+  await assert.rejects(()=>T.handle({action:"bot_credit",...over}),/Invalid credit/);
 });

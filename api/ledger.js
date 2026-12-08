@@ -7,6 +7,12 @@ const crypto = require("crypto");
 const WELCOME = 2000000;
 const REF_BONUS = 500000;
 const CHANNEL = process.env.REQUIRED_CHANNEL || "@yagentcoin";
+const MIN_WITHDRAW = 10000; // temporary for tone's test (was 10,000,000)
+const RESERVATION_TTL = 3600;
+/* Claim-signer public key (same keypair the bot signs withdraw claims with).
+   The bot signs migration / internal-credit / reservation-consume payloads
+   with the matching private key; no extra shared secret is needed. */
+const SIGNER_PUBKEY_HEX = "b18c3cc36aa7030e37e32bdd44eade73e072fe10933160816372f8017ea0b1ce";
 const TON_RECIPIENT = "UQC3w7H74maV3aDvxIhD3DVLuPM1FTtqNUb2zyeAUiZ5gsRp";
 const TON_RECIPIENT_RAW = "0:b7c3b1fbe26695dda0efc48843dc354bb8f335153b6a3546f6cf278052267982";
 const PACKS = {
@@ -77,6 +83,15 @@ async function ensureSchema(client) {
       purpose TEXT NOT NULL,
       amount_nano BIGINT NOT NULL,
       created_at BIGINT NOT NULL)`);
+    await client.query(`CREATE TABLE IF NOT EXISTS withdraw_reservations(
+      id TEXT PRIMARY KEY,
+      telegram_id BIGINT NOT NULL,
+      wallet TEXT NOT NULL,
+      amount BIGINT NOT NULL,
+      balance_after BIGINT NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'reserved',
+      created_at BIGINT NOT NULL,
+      expires_at BIGINT NOT NULL)`);
   })();
   if (!deps.pool) schemaReady = run;
   return run;
@@ -103,6 +118,37 @@ function validateInitData(initData, botToken, nowSec) {
   return user;
 }
 function httpErr(status, code, message) { const e = new Error(message); e.status=status; e.code=code; return e; }
+function verifySigner(domain, payloadB64, sigHex) {
+  if (typeof payloadB64!=="string" || payloadB64.length>8192 ||
+      !/^[A-Za-z0-9_-]+$/.test(payloadB64) ||
+      typeof sigHex!=="string" || !/^[0-9a-f]{128}$/i.test(sigHex))
+    throw httpErr(401,"bad_signature","Invalid signed payload.");
+  const pubDer = Buffer.concat([
+    Buffer.from("302a300506032b6570032100","hex"),
+    Buffer.from(deps.signerPubkeyHex||SIGNER_PUBKEY_HEX,"hex")]);
+  const key = crypto.createPublicKey({key:pubDer,format:"der",type:"spki"});
+  const ok = crypto.verify(null, Buffer.from(domain+"."+payloadB64),
+    key, Buffer.from(sigHex,"hex"));
+  if (!ok) throw httpErr(401,"bad_signature","Invalid signed payload.");
+  let obj;
+  try { obj = JSON.parse(Buffer.from(payloadB64,"base64url").toString("utf8")); }
+  catch { throw httpErr(400,"bad_payload","Invalid signed payload."); }
+  if (!obj || typeof obj!=="object") throw httpErr(400,"bad_payload","Invalid signed payload.");
+  return obj;
+}
+function validWallet(addr) {
+  if (!/^(UQ|EQ)[A-Za-z0-9_-]{46}$/.test(addr||"")) return false;
+  const raw = Buffer.from(addr.replace(/-/g,"+").replace(/_/g,"/"),"base64");
+  if (raw.length!==36 || (raw[0]!==0x11 && raw[0]!==0x51)) return false;
+  let crc=0;
+  for (let i=0;i<34;i++){ crc ^= raw[i]<<8;
+    for (let j=0;j<8;j++) crc = (crc & 0x8000) ? ((crc<<1)^0x1021)&0xFFFF : (crc<<1)&0xFFFF; }
+  return crc === ((raw[34]<<8)|raw[35]);
+}
+function clampInt(v, lo, hi) {
+  const n = Math.floor(Number(v));
+  return Number.isSafeInteger(n) ? Math.min(hi, Math.max(lo, n)) : lo;
+}
 function todayWIB(nowMs) {
   return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jakarta"}).format(new Date(nowMs));
 }
@@ -214,15 +260,90 @@ async function verifyPayment(txHash, amountNano, now) {
   throw httpErr(400,"payment_not_found","Payment transaction not found yet. Wait a few seconds and try again.");
 }
 
+/* Bot-only actions, authenticated by the claim signer's Ed25519 signature
+   (the bot holds the private key; no DATABASE_URL or extra secret in bot). */
+async function handleBot(body, action, now) {
+  const client = await getPool().connect();
+  try {
+    await ensureSchema(client);
+    await client.query("BEGIN");
+    let out;
+    if (action==="bot_consume_reservation" || action==="bot_refund_reservation") {
+      const p = verifySigner("yagent-reservation-v1", body.payload, body.sig);
+      if (!/^[0-9a-f]{32}$/.test(p.id||"") || !Number.isSafeInteger(p.uid) ||
+          Math.abs(now - Number(p.exp||0)) > 600)
+        throw httpErr(401,"bad_payload","Invalid reservation request.");
+      const r = (await client.query(
+        "SELECT * FROM withdraw_reservations WHERE id=$1 FOR UPDATE",[p.id])).rows[0];
+      if (!r) throw httpErr(404,"reservation_not_found","Withdraw reservation not found.");
+      if (Number(r.telegram_id)!==p.uid)
+        throw httpErr(403,"reservation_owner","Withdraw reservation belongs to another user.");
+      if (action==="bot_consume_reservation") {
+        if (r.status==="reserved" && Number(r.expires_at)<now)
+          throw httpErr(410,"reservation_expired","Withdraw reservation expired. Tap Withdraw in the mini app again.");
+        if (r.status==="refunded")
+          throw httpErr(410,"reservation_refunded","Withdraw reservation was refunded. Tap Withdraw in the mini app again.");
+        if (r.status==="reserved")
+          await client.query("UPDATE withdraw_reservations SET status='consumed' WHERE id=$1",[p.id]);
+        out = {ok:true, reservation:{id:r.id, uid:Number(r.telegram_id), wallet:r.wallet,
+          amount:Number(r.amount), balance_after:Number(r.balance_after),
+          status:"consumed", already:r.status==="consumed"}};
+      } else {
+        if (r.status!=="refunded") {
+          await client.query("UPDATE withdraw_reservations SET status='refunded' WHERE id=$1",[p.id]);
+          await client.query("UPDATE ledger_users SET balance=balance+$2 WHERE telegram_id=$1",
+            [r.telegram_id, Number(r.amount)]);
+          await client.query(`INSERT INTO ledger_entries(idempotency_key,telegram_id,type,amount,meta,created_at)
+            VALUES($1,$2,'withdraw_refund',$3,'{}'::jsonb,$4) ON CONFLICT (idempotency_key) DO NOTHING`,
+            ["reservation-refund-"+r.id, r.telegram_id, Number(r.amount), now]);
+        }
+        out = {ok:true, reservation:{id:r.id, status:"refunded"}};
+      }
+    } else if (action==="bot_credit") {
+      const p = verifySigner("yagent-bot-credit-v1", body.payload, body.sig);
+      const caps = {referral:REF_BONUS, withdraw_refund:1000000000000};
+      if (!Number.isSafeInteger(p.uid) || p.uid<=0 || !(p.type in caps) ||
+          !Number.isSafeInteger(p.amount) || p.amount<1 || p.amount>caps[p.type] ||
+          !/^[A-Za-z0-9_-]{8,128}$/.test(p.idem||"") ||
+          Math.abs(now - Number(p.exp||0)) > 86400)
+        throw httpErr(400,"bad_payload","Invalid credit request.");
+      await client.query(
+        `INSERT INTO ledger_users(telegram_id,created_at,last_mining_collect)
+         VALUES($1,$2,$2) ON CONFLICT (telegram_id) DO NOTHING`,[p.uid,now]);
+      const ins = await client.query(`INSERT INTO ledger_entries(idempotency_key,telegram_id,type,amount,meta,created_at)
+        VALUES($1,$2,$3,$4,'{}'::jsonb,$5) ON CONFLICT (idempotency_key) DO NOTHING RETURNING id`,
+        [p.idem, p.uid, p.type, p.amount, now]);
+      if (ins.rows.length) {
+        if (p.type==="referral")
+          await client.query(`UPDATE ledger_users SET balance=balance+$2,refcount=refcount+1,
+            ref_earned=ref_earned+$2 WHERE telegram_id=$1`,[p.uid,p.amount]);
+        else
+          await client.query("UPDATE ledger_users SET balance=balance+$2 WHERE telegram_id=$1",[p.uid,p.amount]);
+      }
+      out = {ok:true, applied:ins.rows.length>0};
+    } else {
+      throw httpErr(400,"unknown_action","Unknown action.");
+    }
+    await client.query("COMMIT");
+    return out;
+  } catch (e) {
+    try { await client.query("ROLLBACK"); } catch {}
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
 async function handle(body) {
   const cfg=config();
   if (!cfg.databaseUrl || !cfg.botToken)
     throw httpErr(503,"ledger_not_configured",
       "Server ledger is not configured yet. Balances and earnings are paused until the database is connected.");
   const now = Math.floor((deps.nowMs?deps.nowMs():Date.now())/1000);
+  const action=String((body&&body.action)||"state");
+  if (action.startsWith("bot_")) return handleBot(body, action, now);
   const user = validateInitData(body && body.initData, cfg.botToken, now);
   const uid=user.id;
-  const action=String((body&&body.action)||"state");
   const idem=String((body&&body.idempotencyKey)||"");
   if (action!=="state" && !/^[A-Za-z0-9_-]{8,128}$/.test(idem))
     throw httpErr(400,"bad_idempotency_key","Missing request key. Try again.");
@@ -234,6 +355,19 @@ async function handle(body) {
       `INSERT INTO ledger_users(telegram_id,created_at,last_mining_collect)
        VALUES($1,$2,$2) ON CONFLICT (telegram_id) DO NOTHING`,[uid,now]);
     let u=(await client.query("SELECT * FROM ledger_users WHERE telegram_id=$1 FOR UPDATE",[uid])).rows[0];
+    /* Refund this user's expired, unconsumed withdraw reservations once. */
+    const expired=(await client.query(
+      `SELECT id,amount FROM withdraw_reservations
+       WHERE telegram_id=$1 AND status='reserved' AND expires_at<$2 FOR UPDATE`,[uid,now])).rows;
+    for (const r of expired) {
+      await client.query("UPDATE withdraw_reservations SET status='refunded' WHERE id=$1",[r.id]);
+      await client.query("UPDATE ledger_users SET balance=balance+$2 WHERE telegram_id=$1",[uid,Number(r.amount)]);
+      await client.query(`INSERT INTO ledger_entries(idempotency_key,telegram_id,type,amount,meta,created_at)
+        VALUES($1,$2,'withdraw_refund',$3,'{}'::jsonb,$4) ON CONFLICT (idempotency_key) DO NOTHING`,
+        ["reservation-refund-"+r.id, uid, Number(r.amount), now]);
+    }
+    if (expired.length)
+      u=(await client.query("SELECT * FROM ledger_users WHERE telegram_id=$1",[uid])).rows[0];
     if (action!=="state") {
       const prev=(await client.query(
         "SELECT type,amount,meta FROM ledger_entries WHERE idempotency_key=$1",[idem])).rows[0];
@@ -339,6 +473,71 @@ async function handle(body) {
       await upd("UPDATE ledger_users SET packs=$2::jsonb WHERE telegram_id=$1",[uid,JSON.stringify(packs)]);
       result={hp,earn:pack.earn,days:pack.days,bonus:pack.bonus};
       message=`⚡ Hash power added: +${hp} GH/s for ${pack.days} days.`;
+    } else if (action==="withdraw_reserve") {
+      const wallet=String(body.wallet||"");
+      const amt=Math.floor(Number(body.amount));
+      if (!validWallet(wallet)) throw httpErr(400,"bad_wallet","Enter a valid UQ/EQ GRAM address.");
+      if (!Number.isSafeInteger(amt)||amt<MIN_WITHDRAW)
+        throw httpErr(400,"below_minimum",`Minimum withdraw is ${MIN_WITHDRAW.toLocaleString("en-US")} YAGENT.`);
+      if (amt>Number(u.balance))
+        throw httpErr(409,"insufficient","Insufficient Verified Balance.");
+      const rid=crypto.randomBytes(16).toString("hex");
+      const expires=now+RESERVATION_TTL;
+      amount=-amt;
+      result={reservation:rid,wallet,amount:amt,expires,balance_after:Number(u.balance)-amt};
+      await upd("UPDATE ledger_users SET balance=balance-$2 WHERE telegram_id=$1",[uid,amt]);
+      await client.query(`INSERT INTO withdraw_reservations(id,telegram_id,wallet,amount,balance_after,status,created_at,expires_at)
+        VALUES($1,$2,$3,$4,$5,'reserved',$6,$7)`,
+        [rid,uid,wallet,amt,Number(u.balance)-amt,now,expires]);
+      message="Withdraw reserved.";
+    } else if (action==="migrate") {
+      /* One-time import of the frozen bot-ledger state, signed by the bot's
+         claim signer and bound to this Telegram user. */
+      const tok=String(body.mig||"");
+      const dot=tok.lastIndexOf(".");
+      if (dot<1) throw httpErr(400,"bad_migration","Invalid migration token.");
+      const p=verifySigner("yagent-migrate-v1", tok.slice(0,dot), tok.slice(dot+1));
+      if (p.uid!==uid || Number(p.exp||0)<now)
+        throw httpErr(403,"bad_migration","Migration token does not match this user.");
+      const done=(await client.query(
+        "SELECT id FROM ledger_entries WHERE idempotency_key=$1",["migration-"+uid])).rows[0];
+      if (done) { result={migrated:false,already:true}; message="Already migrated."; }
+      else {
+        let bal=clampInt(p.bal,0,1000000000000);
+        const st=clampInt(p.st,0,1000000000000);
+        /* Avoid double welcome/age if already claimed on Neon first. */
+        if (p.claimed && u.welcome_claimed) bal=Math.max(0,bal-WELCOME);
+        if (p.age_claimed && u.age_claimed) bal=Math.max(0,bal-ageReward(ageYears(uid,now*1000)));
+        const counts={...(u.nft_counts||{})};
+        for (const t of NFT_TIERS)
+          counts[t.key]=Number(counts[t.key]||0)+clampInt((p.nft_counts||{})[t.key],0,10000);
+        const packs=[...activePacks(u,now),
+          ...(Array.isArray(p.packs)?p.packs.slice(0,20):[])
+            .filter(x=>x&&Number(x.exp)>now)
+            .map(x=>({hp:clampInt(x.hp,0,100000),earn:clampInt(x.earn,0,100000000),
+                      exp:clampInt(x.exp,0,now+40*86400),pack:clampInt(x.pack,0,1000)}))];
+        amount=bal; result={migrated:true,balance:bal,staked:st};
+        await upd(`UPDATE ledger_users SET balance=balance+$2, staked=staked+$3,
+          usdt=usdt+$4, welcome_claimed=welcome_claimed OR $5, age_claimed=age_claimed OR $6,
+          spins_used=GREATEST(spins_used,$7), refcount=GREATEST(refcount,$8),
+          ref_earned=GREATEST(ref_earned,$9), nft_counts=$10::jsonb,
+          nft_free_used=nft_free_used OR $11, packs=$12::jsonb,
+          stake_started=CASE WHEN stake_started=0 THEN $13 ELSE stake_started END,
+          last_stake_collect=CASE WHEN last_stake_collect=0 THEN $14 ELSE last_stake_collect END,
+          last_mining_collect=GREATEST(last_mining_collect,$15)
+          WHERE telegram_id=$1`,
+          [uid,bal,st,clampInt(p.usdt,0,1000000000),!!p.claimed,!!p.age_claimed,
+           clampInt(p.spins_used,0,100000),clampInt(p.refcount,0,1000000),
+           clampInt(p.ref_earned,0,1000000000000),JSON.stringify(counts),
+           !!p.nft_free_used,JSON.stringify(packs),
+           clampInt(p.stake_ts,0,now),clampInt(p.last_collect,0,now),
+           clampInt(p.mine_last,0,now)]);
+        /* Marker entry makes the import once-only even across idem keys. */
+        await client.query(`INSERT INTO ledger_entries(idempotency_key,telegram_id,type,amount,meta,created_at)
+          VALUES($1,$2,'migration',$3,$4::jsonb,$5)`,
+          ["migration-"+uid,uid,bal,JSON.stringify(result),now]);
+        message="Balance migrated.";
+      }
     } else if (action==="swap") {
       const amt=Math.floor(Number(body.amount));
       if (!Number.isSafeInteger(amt)||amt<1) throw httpErr(400,"bad_amount","Enter a YAGENT amount to swap.");
@@ -379,5 +578,5 @@ module.exports = async (req,res) => {
       message:status>=500&&!e.code?"Server ledger error. Try again later.":e.message});
   }
 };
-module.exports._test={validateInitData,spinPrize,nftTier,ageYears,ageReward,miningAccrued,stakeAccrued,publicState,handle,verifyPayment,
+module.exports._test={validateInitData,spinPrize,nftTier,ageYears,ageReward,miningAccrued,stakeAccrued,publicState,handle,verifyPayment,verifySigner,validWallet,
   setDeps(d){deps=d||{};},config};

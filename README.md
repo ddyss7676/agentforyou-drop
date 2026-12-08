@@ -21,5 +21,9 @@ The API fails closed until both are configured in the Vercel dashboard:
    (the @theagentyoubot token; never commit it) for Production.
 3. Redeploy, then open the mini app from Telegram and check Total Balance
    loads from `/api/ledger`.
-4. For bot withdraw sync, set the same `DATABASE_URL` in the bot process
-   environment and restart the bot (psycopg2 driver is in the bot `.venv`).
+4. The bot needs no `DATABASE_URL`: withdraw reservations are debited in
+   Neon by the mini app (`withdraw_reserve`), and the bot consumes/refunds
+   them and posts referral/refund credits through signed `bot_*` API actions
+   (Ed25519 claim-signer key; public key pinned in `api/ledger.js`).
+   Bot-ledger balances migrate once via a signed `mig` token in the
+   Launch App URL.

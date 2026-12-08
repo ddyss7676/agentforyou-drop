@@ -584,6 +584,13 @@
       <button class="btn" style="background:#fff;color:#92400e;border:1px solid #fde68a" onclick="closeSend()">Close</button>
     </div>
   </div>
+  <div class="modal" id="insufficient-modal">
+    <div class="modal-card">
+      <div style="font-size:20px;font-weight:800">⚠️ Insufficient balance</div>
+      <div class="addr-hint" id="insufficient-text" style="margin-top:10px">Your withdraw amount exceeds your Verified Balance.</div>
+      <button class="btn" onclick="closeInsufficient()">OK</button>
+    </div>
+  </div>
   <div class="modal" id="claim-modal">
     <div class="modal-card">
       <div class="send-head">
@@ -793,7 +800,9 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     }
     if(!d){ ledgerBanner(true); toast("Server ledger is unavailable right now. Your balance was not changed."); throw lastErr||new Error("ledger_unavailable"); }
     if(!d.ok){ if(d.error==="stale_init_data"||d.error==="invalid_init_data") ledgerBanner(true);
-      toast(d.message||"Server ledger error. Your balance was not changed."); throw new Error(d.error||"ledger_error"); }
+      if(!(opts&&opts.quietErrors&&opts.quietErrors.indexOf(d.error)>=0))
+        toast(d.message||"Server ledger error. Your balance was not changed.");
+      throw new Error(d.error||"ledger_error"); }
     ledgerBanner(false);
     if(!(opts&&opts.deferState)) applyServerState(d.state);
     return d;
@@ -1192,6 +1201,12 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     if (/^(UQ|EQ)[A-Za-z0-9_-]{46}$/.test(a)){ h.textContent="✓ Valid GRAM address"; h.classList.add("ok"); }
     else { h.textContent="Enter a valid GRAM address (UQ… or EQ…, 48 characters)"; h.classList.remove("ok"); }
   };
+  window.showInsufficientBalance = function(amt){
+    document.getElementById("insufficient-text").textContent =
+      "Your withdraw amount of "+fmt(amt)+" YAGENT exceeds your Verified Balance of "+fmt(S.bal)+" YAGENT.";
+    document.getElementById("insufficient-modal").classList.add("open");
+  };
+  window.closeInsufficient = function(){ document.getElementById("insufficient-modal").classList.remove("open"); };
   window.withdrawYagent = async function(){
     const addr=document.getElementById("send-addr").value.trim();
     if (!/^(UQ|EQ)[A-Za-z0-9_-]{46}$/.test(addr)){ toast("Enter a valid UQ/EQ GRAM address"); return; }
@@ -1199,10 +1214,17 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     const amt=Number(amtRaw);
     if (!amtRaw || !Number.isInteger(amt) || amt<1){ toast("Enter a whole YAGENT amount"); return; }
     if (amt<10000){ toast("Minimum withdraw is 10,000 YAGENT"); return; }
-    if (amt>S.bal){ toast("Insufficient Verified Balance ("+fmt(S.bal)+" YAGENT)"); return; }
+    if (amt>S.bal){ showInsufficientBalance(amt); return; }
     let d;
-    try{ d=await ledger("withdraw_reserve",{wallet:addr,amount:amt}); }
-    catch(e){ return; }
+    try{ d=await ledger("withdraw_reserve",{wallet:addr,amount:amt},{quietErrors:["insufficient"]}); }
+    catch(e){
+      if (e && e.message==="insufficient"){
+        try{ await ledger("state"); }catch(_){}
+        document.getElementById("send-bal").textContent = fmt(S.bal)+" YAGENT";
+        showInsufficientBalance(amt);
+      }
+      return;
+    }
     const start="wr_"+d.result.reservation;
     const link="https://t.me/theagentyoubot?start="+start;
     toast("Opening bot to sign your withdraw claim…");

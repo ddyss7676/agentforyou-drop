@@ -350,8 +350,9 @@
     .toggle{max-width:440px;margin-bottom:24px;padding:7px}
     .toggle button{font-size:17px;padding:12px}
     .tg-banner{padding:20px 24px;font-size:16px;border-radius:22px;margin-bottom:20px}
-    .view.on{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
-    .view.on>.card{margin-bottom:0}
+    .view.on{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+    .view.on>*{min-width:0}
+    .view.on>.card{margin-bottom:0;overflow:hidden}
     #v-home .bal-card,#v-home .tiles{grid-column:1/-1}
     .card{padding:28px;border-radius:30px;transition:transform .2s ease,box-shadow .2s ease}
     .card:hover{transform:translateY(-3px);box-shadow:0 20px 44px #00000077}

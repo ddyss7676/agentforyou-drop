@@ -322,6 +322,19 @@
   .hist-filters button{background:#2e1a5a;border:1px solid #7c3aed66;color:#ddd6fe}
   .hist-filters button.act{background:linear-gradient(90deg,#8b5cf6,#7c3aed);color:#fff}
   .hist-time{color:#a78bfa}
+  .wdhist-row{padding:12px 2px;border-bottom:1px solid #7c3aed44}
+  .wdhist-row:last-child{border-bottom:0}
+  .wdhist-top{display:flex;align-items:center;gap:8px}
+  .wdhist-amt{font-weight:900;font-size:15px;color:#fff}
+  .wdhist-status{margin-left:auto;flex:none;font-size:11px;font-weight:800;border-radius:999px;padding:4px 9px;border:1px solid #7c3aed66;color:#ddd6fe;background:#2e1a5a}
+  .wdhist-status.c{color:#86efac;border-color:#4ade80;background:#14532d66}
+  .wdhist-status.e{color:#fca5a5;border-color:#f87171;background:#7f1d1d55}
+  .wdhist-status.n{color:#fde68a;border-color:#f59e0b;background:#78350f55}
+  .wdhist-meta{font-size:12px;color:#c4b5fd;margin-top:5px;line-height:1.55;word-break:break-all}
+  .wdhist-hash{font-family:ui-monospace,Menlo,monospace;font-size:11px;color:#ddd6fe}
+  .wdhist-actions{display:flex;gap:8px;margin-top:8px}
+  .wdhist-actions button{flex:1;border-radius:999px;padding:8px 10px;font-size:12px;font-weight:800;border:1px solid #8b5cf6;background:#2e1a5a;color:#ddd6fe}
+  .wdhist-actions button.explorer{background:linear-gradient(90deg,#8b5cf6,#7c3aed);color:#fff;border-color:#a78bfa}
   .wd-row{background:#1b0f3f;border:1px solid #7c3aed55;color:#f5f3ff}
   .wd-row.sel{border-color:#ec4899;background:#2e1a5a;box-shadow:0 4px 14px #ec489933}
   .avatar{background:#2e1a5a;border-color:#8b5cf6;color:#ddd6fe;box-shadow:0 0 18px #7c3aed66}
@@ -412,6 +425,10 @@
         <button data-f="purchase" onclick="setHistFilter('purchase')">🛒 Purchases</button>
       </div>
       <div id="hist-list"><div class="muted">No transactions yet.</div></div>
+    </div>
+    <div class="card">
+      <div style="font-size:18px;font-weight:800;margin-bottom:6px">💸 Withdraw History</div>
+      <div id="withdraw-history-list"><div class="muted">No withdrawals yet.</div></div>
     </div>
   </section>
 
@@ -819,6 +836,54 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       const when=d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" · "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"});
       return '<div class="hist-row"><div class="hist-ico">'+x.icon+'</div><div class="hist-mid"><div class="hist-label">'+x.label+'</div><div class="hist-time">'+when+'</div></div><div class="hist-amt">'+x.amount+'</div></div>'; }).join("");
   }
+  // withdraw-history-start
+  function parseWithdrawHistory(raw){
+    if(!raw || raw.length>6000) return [];
+    try{
+      let b64=String(raw).replace(/-/g,"+").replace(/_/g,"/");
+      while(b64.length%4) b64+="=";
+      const arr=JSON.parse(atob(b64));
+      if(!Array.isArray(arr)) return [];
+      return arr.filter(e=>Array.isArray(e)&&e.length>=6&&Number.isSafeInteger(e[0])&&e[0]>0&&
+        /^(UQ|EQ)[A-Za-z0-9_-]{46}$/.test(e[1]||"")&&["p","c","e","n"].includes(e[2])&&
+        Number.isSafeInteger(e[3])&&Number.isSafeInteger(e[4])&&
+        (e[5]===""||/^[0-9a-fA-F]{64}$/.test(e[5]||""))).slice(0,20);
+    }catch(err){ return []; }
+  }
+  function withdrawStatusLabel(code){ return code==="c"?"Confirmed":code==="e"?"Expired":code==="n"?"Needs check":"Pending"; }
+  function shortAddr(a){ return a.length>14 ? a.slice(0,6)+"…"+a.slice(-4) : a; }
+  function shortHash(h){ return h.length>18 ? h.slice(0,8)+"…"+h.slice(-6) : h; }
+  function explorerUrl(hash){ return /^[0-9a-fA-F]{64}$/.test(hash||"") ? "https://tonviewer.com/transaction/"+hash.toLowerCase() : ""; }
+  // withdraw-history-end
+  window.copyWithdrawHash=function(hash){
+    if(!/^[0-9a-fA-F]{64}$/.test(hash||"")) return;
+    if(navigator.clipboard) navigator.clipboard.writeText(hash);
+    toast("Transaction hash copied");
+  };
+  window.openWithdrawExplorer=function(hash){
+    const url=explorerUrl(hash); if(!url) return;
+    if(tg && tg.openLink) tg.openLink(url); else window.open(url,"_blank");
+  };
+  function renderWithdrawHistory(){
+    const el=document.getElementById("withdraw-history-list"); if(!el) return;
+    const rows=parseWithdrawHistory(q.get("whist")||"");
+    if(!rows.length){ el.innerHTML='<div class="muted">No withdrawals yet.</div>'; return; }
+    el.innerHTML=rows.map(e=>{
+      const amount=e[0], wallet=e[1], code=e[2], created=e[3], hash=(e[5]||"").toLowerCase();
+      const d=new Date(created*1000);
+      const when=isNaN(d)?"—":d.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})+" · "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"});
+      let html='<div class="wdhist-row"><div class="wdhist-top"><span class="hist-ico">💸</span>'+
+        '<span class="wdhist-amt">-'+fmt(amount)+' YAGENT</span>'+
+        '<span class="wdhist-status '+code+'">'+withdrawStatusLabel(code)+'</span></div>'+
+        '<div class="wdhist-meta">To '+shortAddr(wallet)+'<br>'+when;
+      if(hash) html+='<br>Hash <span class="wdhist-hash">'+shortHash(hash)+'</span>';
+      html+='</div>';
+      if(hash) html+='<div class="wdhist-actions"><button onclick="copyWithdrawHash(\''+hash+'\')">Copy hash</button>'+
+        '<button class="explorer" onclick="openWithdrawExplorer(\''+hash+'\')">Explorer ↗</button></div>';
+      return html+'</div>';
+    }).join("");
+  }
+  renderWithdrawHistory();
   function render(){
     if(!CS) return;
     const [lv,rate]=lvlOf(CS.st);
@@ -866,7 +931,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     document.getElementById("tapbtn").style.opacity = te>=10000? .5 : 1;
     document.getElementById("m-hash").textContent = fmt(hashNow());
     document.getElementById("m-daily").textContent = fmt(earnRate())+" YAGENT/day";
-    renderNFTs(); renderHist();
+    renderNFTs(); renderHist(); renderWithdrawHistory();
     document.getElementById("m-acc").textContent = mineAccrued().toFixed(2)+" YAGENT";
     paintMineProgress();
   }

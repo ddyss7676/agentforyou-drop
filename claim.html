@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Claim YAGENT</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tonconnect/ui@2/dist/tonconnect-ui.min.js"></script>
+  <style>
+    :root { color-scheme: dark; --bg:#120826; --card:#241447; --card2:#2e1a5a; --text:#f5f3ff; --muted:#c4b5fd; --accent:#8b5cf6; --accent2:#f59e0b; --ok:#34d399; --bad:#fb7185; --border:rgba(196,181,253,.25); }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif; background:radial-gradient(circle at top,#3b1470 0,var(--bg) 55%); color:var(--text); }
+    main { width:min(640px,100%); margin:0 auto; padding:28px 16px 48px; }
+    h1 { margin:0 0 8px; font-size:clamp(28px,6vw,40px); line-height:1.05; }
+    p { color:var(--muted); line-height:1.55; }
+    .card { background:linear-gradient(180deg,var(--card2),var(--card)); border:1px solid var(--border); border-radius:20px; padding:20px; margin:16px 0; box-shadow:0 18px 50px rgba(0,0,0,.28); }
+    .label { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.06em; margin-bottom:6px; }
+    .value { font-weight:700; overflow-wrap:anywhere; margin-bottom:14px; }
+    .amount { font-size:32px; font-weight:900; }
+    code { overflow-wrap:anywhere; color:#fff; }
+    button { border:0; border-radius:999px; padding:14px 22px; font-weight:800; font-size:16px; cursor:pointer; background:var(--accent); color:white; width:100%; }
+    button:disabled { opacity:.45; cursor:not-allowed; }
+    .warn { border-left:4px solid var(--accent2); padding-left:12px; }
+    .ok { color:var(--ok); } .bad { color:var(--bad); }
+    #log { white-space:pre-wrap; background:rgba(0,0,0,.35); border:1px solid var(--border); border-radius:14px; padding:14px; min-height:64px; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:13px; line-height:1.5; }
+    a { color:#ddd6fe; }
+    .small { font-size:13px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Claim YAGENT</h1>
+  <p>This page submits your signed withdraw claim to the YAGENT claim contract. You sign in your own wallet; this page never asks for a mnemonic or private key.</p>
+
+  <section class="card">
+    <div class="label">Amount</div>
+    <div class="value amount" id="amount">—</div>
+    <div class="label">Recipient wallet (must submit the claim)</div>
+    <div class="value"><code id="wallet">—</code></div>
+    <div class="label">Claim expires</div>
+    <div class="value" id="expiry">—</div>
+    <div class="label">Claim contract</div>
+    <div class="value"><code>EQCYQXD-E7dyJ52aPV5R89E2L7tpgL1HNGLUvt3nQhDeTMMK</code></div>
+    <p class="small"><a href="https://tonscan.org/address/EQCYQXD-E7dyJ52aPV5R89E2L7tpgL1HNGLUvt3nQhDeTMMK" target="_blank" rel="noreferrer">View contract on Tonscan</a></p>
+  </section>
+
+  <section class="card warn">
+    <div id="ton-connect"></div>
+    <p id="walletStatus">Wallet not connected.</p>
+    <p class="small">The transaction attaches 0.3 TON for gas; the contract returns the excess. The claim only pays the recipient wallet above, and only that wallet can submit it.</p>
+    <button id="claimBtn" type="button" disabled>Claim YAGENT · 0.3 TON gas</button>
+  </section>
+
+  <section class="card">
+    <div id="log">Ready.</div>
+  </section>
+</main>
+
+<script>
+const CONTRACT = 'EQCYQXD-E7dyJ52aPV5R89E2L7tpgL1HNGLUvt3nQhDeTMMK';
+const q = new URLSearchParams(location.search);
+const payload = q.get('payload') || '';
+const amount = q.get('amount') || '';
+const wallet = q.get('wallet') || '';
+const exp = parseInt(q.get('exp') || '0', 10);
+
+const els = {
+  amount: document.getElementById('amount'),
+  wallet: document.getElementById('wallet'),
+  expiry: document.getElementById('expiry'),
+  walletStatus: document.getElementById('walletStatus'),
+  claimBtn: document.getElementById('claimBtn'),
+  log: document.getElementById('log'),
+};
+
+function log(message) {
+  els.log.textContent += '\n' + message;
+}
+
+// Friendly UQ/EQ address -> raw "wc:hex" for comparison with TonConnect.
+function friendlyToRaw(addr) {
+  try {
+    const b64 = addr.replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(b64);
+    if (bin.length !== 36) return null;
+    let wc = bin.charCodeAt(1);
+    if (wc > 127) wc -= 256;
+    let hex = '';
+    for (let i = 2; i < 34; i++) hex += bin.charCodeAt(i).toString(16).padStart(2, '0');
+    return wc + ':' + hex;
+  } catch (e) {
+    return null;
+  }
+}
+
+const recipientRaw = friendlyToRaw(wallet);
+let connectedRaw = null;
+
+function isExpired() {
+  return !exp || Math.floor(Date.now() / 1000) >= exp;
+}
+
+function refresh() {
+  const validLink = !!(payload && amount && recipientRaw && exp);
+  if (!validLink) {
+    els.walletStatus.innerHTML = '<span class="bad">This claim link is incomplete. Go back to the bot and start the withdraw again.</span>';
+    els.claimBtn.disabled = true;
+    return;
+  }
+  if (isExpired()) {
+    els.expiry.innerHTML = '<span class="bad">Expired — go back to the bot and tap Withdraw again. An expired unused claim is refunded to your server balance after on-chain verification.</span>';
+    els.claimBtn.disabled = true;
+    return;
+  }
+  const left = exp - Math.floor(Date.now() / 1000);
+  els.expiry.textContent = new Date(exp * 1000).toLocaleString() + ' (' + Math.floor(left / 60) + 'm ' + (left % 60) + 's left)';
+  if (!connectedRaw) {
+    els.walletStatus.textContent = 'Connect the recipient wallet above to claim.';
+    els.claimBtn.disabled = true;
+  } else if (connectedRaw.toLowerCase() !== recipientRaw.toLowerCase()) {
+    els.walletStatus.innerHTML = '<span class="bad">Connected wallet does not match the recipient.</span> Disconnect and connect <code>' + wallet + '</code>.';
+    els.claimBtn.disabled = true;
+  } else {
+    els.walletStatus.innerHTML = '<span class="ok">Recipient wallet connected.</span>';
+    els.claimBtn.disabled = false;
+  }
+}
+
+els.amount.textContent = amount ? Number(amount).toLocaleString('en-US') + ' YAGENT' : '—';
+els.wallet.textContent = wallet || '—';
+
+const tonUI = new TON_CONNECT_UI.TonConnectUI({
+  manifestUrl: location.origin + '/tonconnect-manifest.json',
+  buttonRootId: 'ton-connect',
+  actionsConfiguration: { twaReturnUrl: 'https://t.me/theagentyoubot' },
+});
+tonUI.onStatusChange(w => {
+  connectedRaw = w ? w.account.address : null;
+  refresh();
+});
+
+els.claimBtn.addEventListener('click', async () => {
+  if (isExpired()) { refresh(); return; }
+  els.claimBtn.disabled = true;
+  try {
+    log('Sending claim transaction… approve it in your wallet.');
+    const result = await tonUI.sendTransaction({
+      validUntil: Math.min(exp, Math.floor(Date.now() / 1000) + 600),
+      messages: [{ address: CONTRACT, amount: '300000000', payload: payload }],
+    });
+    log('Transaction broadcast. It is not confirmed yet — check your wallet / Tonscan in a moment.');
+    if (result && result.boc) log('Submitted BOC received from wallet.');
+  } catch (e) {
+    log('Claim was not submitted: ' + (e && e.message ? e.message : e));
+    refresh();
+  }
+});
+
+refresh();
+setInterval(refresh, 1000);
+</script>
+</body>
+</html>

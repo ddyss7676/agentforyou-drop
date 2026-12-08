@@ -348,7 +348,7 @@
       <span class="chip" id="chip">+0.00% today</span>
     </div>
     <div class="tiles rise d2">
-      <button class="tile" onclick="openSend()"><span class="ic-send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg></span>Send</button>
+      <button class="tile" onclick="openSend()"><span class="ic-send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg></span>Withdraw</button>
       <button class="tile" onclick="openSwap()"><span class="ic-swap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg></span>Swap</button>
       <button class="tile" onclick="soon()"><span class="ic-dep"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 21h14"/></svg></span>Deposit</button>
     </div>
@@ -553,17 +553,18 @@
   <div class="modal" id="send-modal">
     <div class="modal-card">
       <div class="send-head">
-        <div style="font-size:20px;font-weight:800">✈️ Send YAGENT</div>
+        <div style="font-size:20px;font-weight:800">Withdraw YAGENT</div>
         <span class="net-chip">TON Network (GRAM)</span>
       </div>
-      <div class="row"><span class="k">Balance</span><span class="v" id="send-bal">0 YAGENT</span></div>
-      <div class="row" style="margin-top:10px"><span class="k">Recipient GRAM address</span></div>
+      <div class="row"><span class="k">Server-recorded balance</span><span class="v" id="send-bal">0 YAGENT</span></div>
+      <div class="addr-hint">Withdraw uses your server-recorded balance only. Earnings that exist only inside the mini app are not withdrawable yet. The recipient wallet must submit the claim itself.</div>
+      <div class="row" style="margin-top:10px"><span class="k">Recipient GRAM address (your wallet)</span></div>
       <input class="swap-in" id="send-addr" type="text" placeholder="UQ..." oninput="sendAddrCheck()">
       <div class="addr-hint" id="send-addr-hint">Enter a valid GRAM address (UQ… or EQ…, 48 characters)</div>
-      <div class="row" style="margin-top:10px"><span class="k">Amount · YAGENT</span></div>
-      <input class="swap-in" id="send-amt" type="number" min="0" placeholder="0">
+      <div class="row" style="margin-top:10px"><span class="k">Amount · YAGENT (whole)</span></div>
+      <input class="swap-in" id="send-amt" type="number" min="0" step="1" placeholder="0">
       <button class="btn" style="margin-top:8px;padding:8px;font-size:13px" onclick="sendMax()">Max</button>
-      <button class="btn" style="opacity:.6" onclick="toast('Send coming soon')">Coming Soon</button>
+      <button class="btn" onclick="withdrawYagent()">Withdraw</button>
       <button class="btn" style="background:#fff;color:#92400e;border:1px solid #fde68a" onclick="closeSend()">Close</button>
     </div>
   </div>
@@ -1066,19 +1067,57 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     document.getElementById("swap-usdt-bal").textContent = fmtUsdt(CS.usdt)+" USDT";
     toast("⇄ Swapped "+fmt(v)+" YAGENT → "+fmtUsdt(usdt)+" USDT");
   };
+  function crc16Ton(bytes){
+    let crc=0;
+    for (const byte of bytes){
+      crc ^= byte<<8;
+      for (let i=0;i<8;i++) crc = (crc & 0x8000) ? ((crc<<1)^0x1021)&0xFFFF : (crc<<1)&0xFFFF;
+    }
+    return crc;
+  }
+  function rawToFriendly(raw){
+    try{
+      const parts=String(raw).split(":");
+      if (parts.length!==2 || !/^[0-9a-fA-F]{64}$/.test(parts[1])) return "";
+      const wc=parseInt(parts[0],10);
+      const bytes=[0x51, wc & 0xFF];
+      for (let i=0;i<64;i+=2) bytes.push(parseInt(parts[1].substr(i,2),16));
+      const crc=crc16Ton(bytes);
+      bytes.push((crc>>8)&0xFF, crc&0xFF);
+      let bin=""; for (const b of bytes) bin+=String.fromCharCode(b);
+      return btoa(bin).replace(/\+/g,"-").replace(/\//g,"_");
+    }catch(e){ return ""; }
+  }
   window.openSend = function(){
-    if(!CS) return;
     document.getElementById("send-modal").classList.add("open");
-    document.getElementById("send-bal").textContent = fmt(CS.bal)+" YAGENT";
+    document.getElementById("send-bal").textContent = fmt(S.bal)+" YAGENT";
+    const addrEl=document.getElementById("send-addr");
+    if (!addrEl.value.trim() && window.tonUI && window.tonUI.wallet){
+      const friendly=rawToFriendly(window.tonUI.wallet.account.address);
+      if (friendly) addrEl.value=friendly;
+    }
     sendAddrCheck();
   };
   window.closeSend = function(){ document.getElementById("send-modal").classList.remove("open"); };
-  window.sendMax = function(){ if(!CS) return; document.getElementById("send-amt").value=CS.bal; };
+  window.sendMax = function(){ document.getElementById("send-amt").value=S.bal; };
   window.sendAddrCheck = function(){
     const a=document.getElementById("send-addr").value.trim();
     const h=document.getElementById("send-addr-hint");
-    if (/^(UQ|EQ)[A-Za-z0-9_-]{46}$/.test(a) || /^0:[0-9a-fA-F]{64}$/.test(a)){ h.textContent="✓ Valid GRAM address"; h.classList.add("ok"); }
+    if (/^(UQ|EQ)[A-Za-z0-9_-]{46}$/.test(a)){ h.textContent="✓ Valid GRAM address"; h.classList.add("ok"); }
     else { h.textContent="Enter a valid GRAM address (UQ… or EQ…, 48 characters)"; h.classList.remove("ok"); }
+  };
+  window.withdrawYagent = function(){
+    const addr=document.getElementById("send-addr").value.trim();
+    if (!/^(UQ|EQ)[A-Za-z0-9_-]{46}$/.test(addr)){ toast("Enter a valid UQ/EQ GRAM address"); return; }
+    const amtRaw=document.getElementById("send-amt").value.trim();
+    const amt=Number(amtRaw);
+    if (!amtRaw || !Number.isInteger(amt) || amt<1){ toast("Enter a whole YAGENT amount"); return; }
+    if (amt>S.bal){ toast("Insufficient server-recorded balance ("+fmt(S.bal)+" YAGENT)"); return; }
+    const start="wd_"+addr+"_"+amt.toString(36);
+    const link="https://t.me/theagentyoubot?start="+start;
+    toast("Opening bot to sign your withdraw claim…");
+    if (tg && tg.openTelegramLink) tg.openTelegramLink(link);
+    else window.open(link,"_blank");
   };
   window.stakePct = function(p){ if(!CS) return; document.getElementById("stake-amt").value=Math.floor(CS.bal*p/100); };
   window.stakeAmt = function(){

@@ -767,12 +767,25 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       stake_ts:st.stake_ts||0,last_collect:st.last_collect||0,hist:hist};
     ledgerReady=true; save(); render();
   }
+  function ledgerApiBase(){
+    const fromUrl=q.get("api")||"";
+    if(fromUrl){ try{ localStorage.setItem("ledger_api",fromUrl); }catch(e){} return fromUrl.replace(/\/$/,""); }
+    try{ return (localStorage.getItem("ledger_api")||"").replace(/\/$/,""); }catch(e){ return ""; }
+  }
+  function ledgerSession(){
+    const fromUrl={uid:q.get("uid")||"",sig:q.get("sig")||"",exp:q.get("exp")||""};
+    if(fromUrl.sig){ try{ localStorage.setItem("ledger_session",JSON.stringify(fromUrl)); }catch(e){} return fromUrl; }
+    try{ return JSON.parse(localStorage.getItem("ledger_session")||"{}"); }catch(e){ return {}; }
+  }
   async function ledger(action,extra,opts){
     if(!tg||!tg.initData){ toast("Open this from Telegram to load your server balance."); throw new Error("no_init_data"); }
+    const base=ledgerApiBase();
+    if(!base){ toast("Server ledger is paused right now. Open the mini app from the bot again."); throw new Error("ledger_paused"); }
+    const sess=ledgerSession();
     let d;
     try{
-      const r=await fetch("/api/ledger",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify(Object.assign({initData:tg.initData,action:action,idempotencyKey:idemKey()},extra||{}))});
+      const r=await fetch(base+"/ledger",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify(Object.assign({initData:tg.initData,uid:Number(sess.uid||0),sig:sess.sig||"",exp:Number(sess.exp||0),action:action,idempotencyKey:idemKey()},extra||{}))});
       d=await r.json();
     }catch(e){ toast("Server ledger is unavailable right now. Your balance was not changed."); throw e; }
     if(!d.ok){ toast(d.message||"Server ledger error. Your balance was not changed."); throw new Error(d.error||"ledger_error"); }
@@ -810,8 +823,8 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   const PACK_EARN={10:500000,50:2750000,100:6000000,500:35000000,1000:75000000};
   const PACK_DAYS={10:7,50:7,100:15,500:15,1000:30};
   function activePacks(){ if(!CS||!CS.packs) return []; const n=nowS(); return CS.packs.filter(p=>p.exp>n); }
-  function earnRate(){ if(!CS) return 50000; return (CS.earn_rate||50000)+activePacks().reduce((s,p)=>s+(p.earn||0),0); }
-  function hashNow(){ if(!CS) return 1; return (CS.hash||1)+activePacks().reduce((s,p)=>s+(p.hp||0),0); }
+  function earnRate(){ if(!CS) return 50000; return CS.earn_rate||50000; }
+  function hashNow(){ if(!CS) return 1; return CS.hash||1; }
   function mineAccrued(){ if(!CS) return 0; const start=CS.mine_last||nowS(); return earnRate()*Math.max(0,nowS()-start)/86400; }
   function paintMineProgress(){ const t=document.getElementById("m-prog-txt"), b=document.getElementById("m-prog-bar"); if(!t||!b) return; const total=Math.min(MINE_CAP,(S.gmined||0)+(Date.now()-G_T0)/1000*Math.max(1,S.uc||1)*50000/86400); const pct=total/MINE_CAP*100; t.textContent=pct.toFixed(4)+"%"; b.style.width=Math.min(100,pct)+"%"; }
   function save(){ store.set("state_v1", JSON.stringify(CS)); }

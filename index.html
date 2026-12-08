@@ -298,10 +298,6 @@
   .asset b{color:#ffffff}
   .tap-float{color:#fde047;font-size:30px;text-shadow:0 2px 8px #000000bb,0 0 16px #f59e0bcc;z-index:5}
   #tapcount{color:#ffffff;font-weight:900}
-  .launch-cd{margin-left:auto;flex:none;min-width:104px;padding:7px 10px;border-radius:14px;border:1px solid #f59e0b88;background:linear-gradient(160deg,#2e1a5a,#1b0f3f);text-align:center;box-shadow:0 8px 20px #00000044}
-  .cd-label{font-size:9px;font-weight:800;letter-spacing:.12em;color:#fde68a;text-transform:uppercase}
-  .cd-days{font-size:17px;font-weight:900;color:#ffffff;line-height:1.15}
-  .cd-clock{font-size:11px;font-weight:700;color:#c4b5fd;font-variant-numeric:tabular-nums}
   .bal-usdt{color:#fef3c7;font-size:14px;font-weight:700;margin:2px 0 6px}
   .a-usdt{font-size:12px;color:#c4b5fd;font-weight:600}
   img{pointer-events:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
@@ -350,7 +346,6 @@
       <div class="uname" id="uname">@user</div>
       <div class="badges"><span class="badge">Telegram</span><span class="badge on"><span class="dot"></span>Active</span></div>
     </div>
-    <div class="launch-cd"><div class="cd-label">🚀 Launch in</div><div class="cd-days" id="cd-days">61 DAYS</div><div class="cd-clock" id="cd-clock">--:--:--</div></div>
   </div>
   <div class="toggle rise d1"><button class="act" id="yagentbtn" onclick="go('home')">YAGENT</button><button id="nftbtn" onclick="go('nfts')">NFTs</button></div>
 
@@ -998,9 +993,6 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     }, 4600);
   }
   document.getElementById("spinbtn").onclick=spin;
-  const CD_TARGET=new Date("2027-02-06T00:00:00+07:00").getTime();
-  function tickCd(){ const d=document.getElementById("cd-days"),c=document.getElementById("cd-clock"); if(!d||!c) return; const diff=CD_TARGET-Date.now(); if(diff<=0){ d.textContent="LAUNCHED"; c.textContent="🚀"; return; } const days=Math.ceil(diff/86400000); const s=Math.floor(diff/1000); const hh=String(Math.floor(s/3600)%24).padStart(2,"0"),mm=String(Math.floor(s/60)%60).padStart(2,"0"),ss=String(s%60).padStart(2,"0"); d.textContent=days+(days===1?" DAY":" DAYS"); c.textContent=hh+":"+mm+":"+ss; }
-  tickCd(); setInterval(tickCd,1000);
   tickTapCd(); setInterval(tickTapCd,1000);
   document.addEventListener("contextmenu",e=>{ if(e.target && e.target.tagName==="IMG") e.preventDefault(); });
   document.querySelectorAll("img").forEach(i=>{ i.draggable=false; });

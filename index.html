@@ -337,6 +337,41 @@
   .wd-row.sel{border-color:#ec4899;background:#2e1a5a;box-shadow:0 4px 14px #ec489933}
   .avatar{background:#2e1a5a;border-color:#8b5cf6;color:#ddd6fe;box-shadow:0 0 18px #7c3aed66}
   .toast{background:#2e1065;border-color:#8b5cf6;color:#ede9fe}
+  /* Desktop mode: wide two-column layout, floating nav */
+  @media (min-width:900px){
+    body{max-width:1180px;margin:0 auto;padding:30px 34px 130px}
+    .orb.a{width:340px;height:340px;top:-90px;right:-60px}
+    .orb.b{width:280px;height:280px;bottom:60px;left:-90px}
+    .head{margin:10px 4px 24px;gap:16px}
+    .avatar{width:74px;height:74px;border-radius:22px;font-size:30px}
+    .welcome{font-size:16px}
+    .uname{font-size:34px}
+    .badge{font-size:13px;padding:5px 14px}
+    .toggle{max-width:440px;margin-bottom:24px;padding:7px}
+    .toggle button{font-size:17px;padding:12px}
+    .tg-banner{padding:20px 24px;font-size:16px;border-radius:22px;margin-bottom:20px}
+    .view.on{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+    .view.on>.card{margin-bottom:0}
+    #v-home .bal-card,#v-home .tiles{grid-column:1/-1}
+    .card{padding:28px;border-radius:30px;transition:transform .2s ease,box-shadow .2s ease}
+    .card:hover{transform:translateY(-3px);box-shadow:0 20px 44px #00000077}
+    .bal-card{padding:36px 40px}
+    .bal-card .coin{width:92px;height:92px;right:34px;top:30px}
+    .bal-num{font-size:56px;margin:12px 0 6px}
+    .bal-num small{font-size:19px}
+    .tiles{gap:18px;margin-bottom:0}
+    .tile{padding:26px 10px;font-size:18px;border-radius:26px;transition:transform .15s,box-shadow .2s}
+    .tile:hover{transform:translateY(-3px);box-shadow:0 16px 34px #00000055}
+    .tile span{width:64px;height:64px;border-radius:20px}
+    .tile span svg{width:30px;height:30px}
+    .air-title{font-size:30px}
+    .btn{padding:17px;font-size:17px;border-radius:18px}
+    .btn:hover{filter:brightness(1.05)}
+    .nav{left:50%;right:auto;transform:translateX(-50%);width:min(780px,94vw);bottom:20px;padding:10px 12px;border-radius:28px}
+    .nav button{font-size:13px}
+    .nav button span{width:50px;height:50px;border-radius:17px}
+    .toast{bottom:132px}
+  }
 </style>
 </head>
 <body>

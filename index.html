@@ -484,6 +484,16 @@
       <div class="asset"><span>Referral earnings</span><b id="p-refearn">0 YAGENT</b></div>
       <button class="btn" id="refbtn">👥 Copy referral link</button>
     </div>
+    <div class="card">
+      <div style="font-size:20px;font-weight:800;margin-bottom:4px">📅 Telegram Age</div>
+      <div class="muted">How old is your Telegram account? Estimated from your Telegram user ID.</div>
+      <div class="asset"><span>Telegram ID</span><b id="age-id">—</b></div>
+      <div class="asset"><span>Joined (estimate)</span><b id="age-joined">—</b></div>
+      <div class="asset"><span>Account age</span><b id="age-years">—</b></div>
+      <div class="asset"><span>Badge</span><b id="age-badge">—</b></div>
+      <div style="display:flex;gap:8px;margin-top:10px"><input class="swap-in" id="age-input" type="number" placeholder="Telegram user ID" style="flex:1;margin:0"><button class="btn" style="padding:8px 12px;margin:0" onclick="checkAge()">Check</button></div>
+      <div class="muted" style="font-size:11px;margin-top:8px">Estimate only — Telegram does not publish registration dates.</div>
+    </div>
   </section>
 
   <div class="modal" id="swap-modal">
@@ -592,6 +602,50 @@ document.getElementById("s-acc").textContent = S.acc.toFixed(2)+" YAGENT";
     paintStaking();
 document.getElementById("p-bal").textContent = fmt(S.bal+S.st)+" YAGENT";
 document.getElementById("p-lvl").textContent = S.lvl;
+const TG_AGE=[[2768409,2013,11],[7679610,2013,12],[11538514,2014,1],[15835244,2014,2],[23646077,2014,2],[38015510,2014,3],[44634663,2014,5],[46145305,2014,5],[54845238,2014,9],[63263518,2014,10],[101260938,2015,3],[101323197,2015,3],[103151531,2015,6],[103258382,2015,6],[109393468,2015,8],[111220210,2015,8],[112594714,2015,8],[116812045,2015,8],[122600695,2015,8],[124872445,2015,8],[125828524,2015,10],[130029930,2015,10],[133909606,2015,10],[143445125,2015,12],[148670295,2016,1],[152079341,2016,1],[157242073,2016,1],[171295414,2016,3],[181783990,2016,4],[222021233,2016,6],[225034354,2016,6],[278941742,2016,9],[285253072,2016,10],[294851037,2016,11],[297621225,2016,12],[328594461,2016,12],[337808429,2017,2],[341546272,2017,2],[352940995,2017,2],[369669043,2017,3],[400169472,2017,7],[805158066,2019,7],[1974255900,2021,10],[5027000000,2021,12],[5170000000,2022,2],[5351000000,2022,5],[5469000000,2022,8],[5720000000,2022,11],[5870000000,2023,2],[6001000000,2023,5],[6523000000,2023,8],[6647000000,2023,11],[6718000000,2024,2],[7095000000,2024,5],[7358000000,2024,8],[7665000000,2024,11],[7908000000,2025,3],[8190000000,2025,8],[8355000000,2025,11]];
+const TG_MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
+function tgAge(id){
+  id=Number(id); if(!id||id<1) return null;
+  const now=new Date(), nowM=now.getFullYear()*12+(now.getMonth()+1);
+  let m;
+  if(id<TG_AGE[0][0]) m=2013*12+8;
+  else if(id>=TG_AGE[TG_AGE.length-1][0]){
+    const p0=TG_AGE[TG_AGE.length-2], p1=TG_AGE[TG_AGE.length-1];
+    const rate=((p1[1]*12+p1[2])-(p0[1]*12+p0[2]))/(p1[0]-p0[0]);
+    m=Math.min(nowM, Math.round((p1[1]*12+p1[2])+(id-p1[0])*rate));
+  } else {
+    for(let i=1;i<TG_AGE.length;i++){
+      if(id<=TG_AGE[i][0]){
+        const a=TG_AGE[i-1], b=TG_AGE[i], f=(id-a[0])/(b[0]-a[0]);
+        m=Math.round((a[1]*12+a[2])+f*((b[1]*12+b[2])-(a[1]*12+a[2])));
+        break;
+      }
+    }
+  }
+  const y=Math.floor((m-1)/12), mo=((m-1)%12)+1;
+  const total=Math.max(0, nowM-m), yrs=Math.floor(total/12), mos=total%12;
+  const badge=yrs>=10?"🏆 Veteran":yrs>=5?"⭐ Experienced":yrs>=2?"🌟 Seasoned":total>=12?"👤 Regular":"🌱 Newcomer";
+  return {y, m:mo, years:yrs, months:mos, badge, label:TG_MONTHS[mo-1]+" "+y};
+}
+function ageText(a){
+  if(!a) return "—";
+  return a.years>0 ? a.years+" year"+(a.years>1?"s":"")+(a.months?" "+a.months+" month"+(a.months>1?"s":""):"") : a.months+" month"+(a.months>1?"s":"");
+}
+function showAge(id){
+  const a=tgAge(id);
+  const set=(i,v)=>{const e=document.getElementById(i); if(e) e.textContent=v;};
+  if(!a){ set("age-id", id||"—"); set("age-joined","—"); set("age-years","—"); set("age-badge","—"); return; }
+  set("age-id", String(id));
+  set("age-joined", a.label+" (estimate)");
+  set("age-years", ageText(a));
+  set("age-badge", a.badge);
+}
+function checkAge(){
+  const v=document.getElementById("age-input").value.trim();
+  if(!/^\d+$/.test(v)){ toast("Enter a numeric Telegram user ID"); return; }
+  showAge(Number(v));
+}
+(function(){ const u=(tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user&&tg.initDataUnsafe.user.id)||q.get("uid")||""; const inp=document.getElementById("age-input"); if(inp&&u) inp.value=u; if(u) showAge(u); })();
 document.getElementById("refbtn").onclick=()=>{ if(S.ref){ navigator.clipboard && navigator.clipboard.writeText(S.ref); toast("Referral link copied"); } };
 document.getElementById("reflink").textContent = S.ref || "Open from the bot to get your link";
 document.getElementById("copyref").onclick=()=>{ if(S.ref){ navigator.clipboard && navigator.clipboard.writeText(S.ref); toast("Referral link copied"); } };

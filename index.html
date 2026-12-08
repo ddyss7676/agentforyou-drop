@@ -581,7 +581,7 @@
       <div class="addr-hint" id="claim-wallet" style="word-break:break-all">—</div>
       <div class="row" style="margin-top:10px"><span class="k">Claim expires</span><span class="v" id="claim-exp">—</span></div>
       <div class="addr-hint" id="claim-status">Checking claim…</div>
-      <div class="addr-hint">The transaction attaches 0.3 TON for gas; the contract returns the excess. Only the recipient wallet can submit this claim.</div>
+      <div class="addr-hint">The 0.3 TON is not all spent. It is gas attached to the claim, and any unused amount returns to the recipient wallet. In contract tests, the net cost was about 0.111 TON. Only the recipient wallet can submit this claim.</div>
       <button class="btn" id="claim-confirm-btn" onclick="confirmClaim()">Claim YAGENT · 0.3 TON gas</button>
       <button class="btn" style="background:#fff;color:#92400e;border:1px solid #fde68a" onclick="closeClaim()">Close</button>
     </div>

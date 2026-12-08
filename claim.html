@@ -47,7 +47,7 @@
   <section class="card warn">
     <div id="ton-connect"></div>
     <p id="walletStatus">Wallet not connected.</p>
-    <p class="small">The transaction attaches 0.3 TON for gas; the contract returns the excess. The claim only pays the recipient wallet above, and only that wallet can submit it.</p>
+    <p class="small">The 0.3 TON is not all spent. It is gas attached to the claim, and any unused amount returns to the recipient wallet. In contract tests, the net cost was about 0.111 TON. The claim only pays the recipient wallet above, and only that wallet can submit it.</p>
     <button id="claimBtn" type="button" disabled>Claim YAGENT · 0.3 TON gas</button>
   </section>
 

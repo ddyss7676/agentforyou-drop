@@ -96,7 +96,9 @@
   .nav button.act{background:transparent;color:#92400e}
   .nav button.act span{background:linear-gradient(135deg,#f59e0b,#f97316);color:#fff;box-shadow:0 8px 18px #f9731655;transform:translateY(-3px) scale(1.05)}
   .view{display:none}.view.on{display:block}
-  .toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:#3f2d00;border:1px solid #f59e0b;color:#fff7cc;padding:10px 18px;border-radius:999px;font-size:14px;display:none;z-index:9;box-shadow:0 10px 24px #00000066;text-align:center;max-width:88vw}
+  .toast{position:fixed;left:50%;bottom:calc(118px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#3f2d00;border:1px solid #f59e0b;color:#fff7cc;padding:12px 20px;border-radius:999px;font-size:15px;font-weight:700;display:none;z-index:95;box-shadow:0 10px 24px #00000066;text-align:center;max-width:88vw}
+  .tg-banner{display:none;margin:0 0 14px;padding:14px 16px;border-radius:18px;background:#2e1065;border:1px solid #8b5cf6;color:#ede9fe;font-size:14px;line-height:1.45;text-align:center}
+  .tg-banner a{color:#c4b5fd;font-weight:800}
   .success-pop{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:80;background:#00000055}
   .success-pop.open{display:flex}
   .sp-card{position:relative;background:linear-gradient(160deg,#fffbeb,#fef3c7);border:2px solid #f59e0b;border-radius:26px;padding:26px 30px;text-align:center;box-shadow:0 24px 50px #00000044;animation:sppop .35s cubic-bezier(.2,1.6,.4,1);max-width:82vw}
@@ -344,10 +346,11 @@
     <div>
       <div class="welcome">Welcome</div>
       <div class="uname" id="uname">@user</div>
-      <div class="badges"><span class="badge">Telegram</span><span class="badge on"><span class="dot"></span>Active</span></div>
+      <div class="badges"><span class="badge">Telegram</span><span class="badge on" id="badge-status"><span class="dot"></span>Active</span></div>
     </div>
   </div>
   <div class="toggle rise d1"><button class="act" id="yagentbtn" onclick="go('home')">YAGENT</button><button id="nftbtn" onclick="go('nfts')">NFTs</button></div>
+  <div class="tg-banner" id="tg-banner">⚠️ You are viewing this outside Telegram, so your balance and rewards cannot load.<br>Open the mini app from <a href="https://t.me/theagentyoubot">@theagentyoubot</a> to continue.</div>
 
   <section class="view on" id="v-home">
     <div class="card rise d1 bal-card">
@@ -540,7 +543,7 @@
         </div>
         <div class="age-row"><span class="age-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/></svg></span><span class="age-k">Telegram ID</span><b class="age-v" id="age-id">—</b></div>
         <div class="age-row"><span class="age-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span><span class="age-k">Joined</span><b class="age-v" id="age-joined">—</b></div>
-        <button class="btn pulse btn-ico" id="ageclaimbtn">🎁 Claim age reward</button>
+        <button class="btn pulse btn-ico" id="ageclaimbtn" disabled>🎁 Claim age reward</button>
         <div class="muted" style="font-size:11px;margin-top:10px;text-align:center">Estimate only — Telegram does not publish registration dates. Reward is based on your own Telegram account, once per user.</div>
       </div>
       <button class="btn btn-ico" id="agecheckbtn" onclick="runAgeCheck()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Check my age</button>
@@ -632,6 +635,7 @@ const S = {bal:0, st:0, claimed:0, web:num("web"), ch:num("ch"), chreq:num("chre
   lvl:q.get("lvl")||"Bronze", daily:num("daily"), acc:num("acc"),
   welcome:num("welcome",2000000), gmined:num("gmined"), ref:q.get("ref")||"", churl:q.get("churl")||"", site:q.get("site")||"https://agentforyou.xyz/"};
 const tg = window.Telegram && Telegram.WebApp;
+const IN_TG = !!(tg && tg.initData);
 if (tg){ tg.ready(); tg.expand();
   let u = tg.initDataUnsafe && tg.initDataUnsafe.user;
   if (!u && tg.initData){ try{ u = JSON.parse(new URLSearchParams(tg.initData).get("user")||"null"); }catch(e){} }
@@ -643,10 +647,20 @@ if (tg){ tg.ready(); tg.expand();
   if (u && u.photo_url) document.getElementById("avatar").innerHTML = '<img src="'+u.photo_url+'">';
   else document.getElementById("avatar").textContent = (disp.replace("@","")[0]||"A").toUpperCase();
 }
-function toast(t){const e=document.getElementById("toast");e.textContent=t;e.style.display="block";setTimeout(()=>e.style.display="none",2200)}
+if (!IN_TG){
+  document.getElementById("uname").textContent = "Guest";
+  document.getElementById("p-name").textContent = "Guest";
+  document.getElementById("avatar").textContent = "?";
+  const bs=document.getElementById("badge-status");
+  if (bs){ bs.classList.remove("on"); bs.textContent = "Not in Telegram"; }
+  const banner=document.getElementById("tg-banner");
+  if (banner) banner.style.display = "block";
+}
+let toastTimer=null;
+function toast(t){const e=document.getElementById("toast");e.textContent=t;e.style.display="block";clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.style.display="none",3200)}
 function successPop(title,sub){const p=document.getElementById("success-pop");document.getElementById("sp-title").textContent=title;document.getElementById("sp-sub").textContent=sub||"";const c=document.getElementById("sp-confetti");c.innerHTML="";const colors=["#f59e0b","#f97316","#22c55e","#3b82f6","#ec4899","#a78bfa"];for(let i=0;i<24;i++){const s=document.createElement("i");const ang=Math.random()*Math.PI*2,d=70+Math.random()*90;s.style.background=colors[i%colors.length];s.style.setProperty("--x",Math.cos(ang)*d+"px");s.style.setProperty("--y",(Math.sin(ang)*d-30)+"px");c.appendChild(s)}p.classList.add("open");setTimeout(()=>p.classList.remove("open"),2600)}
 function soon(){toast("Coming soon")}
-function act(a){ if(tg){ tg.sendData(JSON.stringify({action:a})); tg.close(); } else toast("Open this from the Telegram bot to use this action"); }
+function act(a){ if(IN_TG){ tg.sendData(JSON.stringify({action:a})); tg.close(); } else toast("Open this from the Telegram bot to use this action"); }
 function go(v){ document.querySelectorAll(".view").forEach(e=>e.classList.remove("on"));
   document.getElementById("v-"+v).classList.add("on");
   document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("act", b.dataset.v===v));
@@ -719,6 +733,16 @@ function showAge(id){
 let AGE_CHECKED=false;
 function runAgeCheck(){
   const scan=document.getElementById("age-scan"), res=document.getElementById("age-result"), btn=document.getElementById("agecheckbtn");
+  if (!OWN_ID){
+    if (scan) scan.style.display="none";
+    if (res) res.style.display="block";
+    if (btn) btn.style.display="none";
+    const ab=document.getElementById("ageclaimbtn");
+    if (ab){ ab.textContent="Open from Telegram to claim"; ab.disabled=true; ab.classList.remove("pulse"); }
+    toast("Open this from Telegram to check your account age");
+    AGE_CHECKED=true;
+    return;
+  }
   if(scan) scan.style.display="block";
   if(res) res.style.display="none";
   if(btn) btn.style.display="none";
@@ -934,9 +958,13 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     document.getElementById("p-lvl").textContent = S.lvl;
     document.getElementById("p-refcount").textContent = fmt(CS.refcount||0);
     document.getElementById("p-refearn").textContent = fmt(CS.synced_ref||0)+" YAGENT";
+    if (!IN_TG){
+      const gcb=document.getElementById("claimbtn");
+      if (gcb && !S.claimed){ gcb.disabled=true; gcb.classList.remove("pulse"); gcb.textContent="Open from Telegram to claim"; }
+    }
     const sb=document.getElementById("spinbtn"), si=document.getElementById("spininfo");
-    const sl=spinsLeft();
-    if (sl<=0){ sb.disabled=true; sb.classList.remove("pulse"); sb.textContent="🎡 Invite 2 friends for a spin"; const need=2-((CS.refcount||0)%2); si.textContent="Invites: "+(CS.refcount||0)+" · "+need+" more invite"+(need>1?"s":"")+" for your next spin."; }
+    const sl=IN_TG ? spinsLeft() : 0;
+    if (sl<=0){ sb.disabled=true; sb.classList.remove("pulse"); if (!IN_TG){ sb.textContent="🎡 Open from Telegram to spin"; si.textContent="Your spins load when you open the mini app from the Telegram bot."; } else { sb.textContent="🎡 Invite 2 friends for a spin"; const need=2-((CS.refcount||0)%2); si.textContent="Invites: "+(CS.refcount||0)+" · "+need+" more invite"+(need>1?"s":"")+" for your next spin."; } }
     else { sb.disabled=false; sb.classList.add("pulse"); sb.textContent="🎡 Spin now ("+sl+" left)"; si.textContent=(CS.spins_used||0)===0 ? "Your first spin is free!" : "You have "+sl+" spin"+(sl>1?"s":"")+" left · Invite 2 friends for another spin."; }
     resetTapIfNewDay();
     const te=CS.tap_earned||0;

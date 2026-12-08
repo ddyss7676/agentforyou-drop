@@ -569,7 +569,13 @@ module.exports = async (req,res) => {
   res.setHeader("Cache-Control","no-store");
   if (req.method!=="POST") return res.status(405).json({ok:false,error:"method_not_allowed",message:"Use POST."});
   try {
-    const body=typeof req.body==="string"?JSON.parse(req.body||"{}"):(req.body||{});
+    let body;
+    if (typeof req.body==="string"){
+      try { body=JSON.parse(req.body||"{}"); }
+      catch { return res.status(400).json({ok:false,error:"invalid_json",message:"Request body must be valid JSON."}); }
+    } else body=req.body||{};
+    if (!body || typeof body!=="object" || Array.isArray(body))
+      return res.status(400).json({ok:false,error:"invalid_json",message:"Request body must be a JSON object."});
     const out=await handle(body);
     return res.status(200).json(out);
   } catch(e) {

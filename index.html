@@ -553,12 +553,12 @@
     <div class="modal-card">
       <div class="send-head">
         <div style="font-size:20px;font-weight:800">✈️ Send YAGENT</div>
-        <span class="net-chip">BNB Smart Chain (BSC)</span>
+        <span class="net-chip">TON Network (GRAM)</span>
       </div>
       <div class="row"><span class="k">Balance</span><span class="v" id="send-bal">0 YAGENT</span></div>
-      <div class="row" style="margin-top:10px"><span class="k">Recipient BSC address</span></div>
-      <input class="swap-in" id="send-addr" type="text" placeholder="0x..." oninput="sendAddrCheck()">
-      <div class="addr-hint" id="send-addr-hint">Enter a valid BSC address (0x + 40 characters)</div>
+      <div class="row" style="margin-top:10px"><span class="k">Recipient GRAM address</span></div>
+      <input class="swap-in" id="send-addr" type="text" placeholder="UQ..." oninput="sendAddrCheck()">
+      <div class="addr-hint" id="send-addr-hint">Enter a valid GRAM address (UQ… or EQ…, 48 characters)</div>
       <div class="row" style="margin-top:10px"><span class="k">Amount · YAGENT</span></div>
       <input class="swap-in" id="send-amt" type="number" min="0" placeholder="0">
       <button class="btn" style="margin-top:8px;padding:8px;font-size:13px" onclick="sendMax()">Max</button>
@@ -1068,8 +1068,8 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   window.sendAddrCheck = function(){
     const a=document.getElementById("send-addr").value.trim();
     const h=document.getElementById("send-addr-hint");
-    if (/^0x[0-9a-fA-F]{40}$/.test(a)){ h.textContent="✓ Valid BSC address"; h.classList.add("ok"); }
-    else { h.textContent="Enter a valid BSC address (0x + 40 characters)"; h.classList.remove("ok"); }
+    if (/^(UQ|EQ)[A-Za-z0-9_-]{46}$/.test(a) || /^0:[0-9a-fA-F]{64}$/.test(a)){ h.textContent="✓ Valid GRAM address"; h.classList.add("ok"); }
+    else { h.textContent="Enter a valid GRAM address (UQ… or EQ…, 48 characters)"; h.classList.remove("ok"); }
   };
   window.stakePct = function(p){ if(!CS) return; document.getElementById("stake-amt").value=Math.floor(CS.bal*p/100); };
   window.stakeAmt = function(){

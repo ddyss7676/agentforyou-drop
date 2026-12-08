@@ -1282,8 +1282,8 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     }
     const setBtn=(text,disabled)=>{ btn.textContent=text; btn.disabled=disabled;
       btn.style.opacity=disabled?".55":"1"; };
-    if (claimDone){ status.textContent="✅ Claim submitted. It is not confirmed yet — check your wallet in a moment.";
-      setBtn("Claim submitted", true); return; }
+    if (claimDone){ status.textContent="✅ Withdraw sent. It is not confirmed yet — check your wallet in a moment.";
+      setBtn("Withdraw sent", true); return; }
     if (claimBusy){ status.textContent="Submitting… approve the transaction in your wallet.";
       setBtn("Submitting…", true); return; }
     const state=claimStateFor(claimInfo, claimConnectedRaw(), nowSec);
@@ -1330,8 +1330,8 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       claimDone=true; claimBusy=false;
       clearClaimParams();
       refreshClaim();
-      successPop("Claim Submitted!", fmt(claimInfo.amount)+" YAGENT claim sent to the contract");
-      toast("✅ Claim submitted — check your wallet in a moment");
+      successPop("✅ Withdraw Sent", fmt(claimInfo.amount)+" YAGENT — your withdrawal request has been sent.");
+      toast("✅ Withdraw sent — check your wallet in a moment");
       setTimeout(refreshJettonBalance, 8000);
     }catch(e){
       claimBusy=false;

@@ -372,6 +372,19 @@ async function handleBot(body, action, now) {
           await client.query("UPDATE ledger_users SET balance=balance+$2 WHERE telegram_id=$1",[p.uid,p.amount]);
       }
       out = {ok:true, applied:ins.rows.length>0};
+    } else if (action==="bot_stats") {
+      const p = verifySigner("yagent-stats-v1", body.payload, body.sig);
+      if (Math.abs(now - Number(p.exp||0)) > 600)
+        throw httpErr(401,"bad_payload","Invalid stats request.");
+      const r = (await client.query(`SELECT COUNT(*)::int AS users,
+        COUNT(*) FILTER (WHERE welcome_claimed)::int AS welcome_claimed,
+        COUNT(*) FILTER (WHERE age_claimed)::int AS age_claimed,
+        COALESCE(SUM(balance),0)::bigint AS total_balance,
+        COALESCE(SUM(staked),0)::bigint AS total_staked
+        FROM ledger_users`)).rows[0];
+      out = {ok:true, stats:{users:Number(r.users),
+        welcome_claimed:Number(r.welcome_claimed), age_claimed:Number(r.age_claimed),
+        total_balance:Number(r.total_balance), total_staked:Number(r.total_staked)}};
     } else {
       throw httpErr(400,"unknown_action","Unknown action.");
     }

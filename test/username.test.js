@@ -1,8 +1,11 @@
 "use strict";
-/* Custom username: server validation, case-insensitive uniqueness, reserved
-   names, race conflict via the unique index, and changing frees the old name.
+/* Custom username, chosen once before the Agent ID card and PERMANENT
+   (tone, 2026-12-12 — this replaced the first version where changing was
+   allowed and freed the old name; the tests below assert the new rule):
+   server validation, case-insensitive uniqueness, reserved names, race
+   conflict via the unique index, and every second set refused locked.
    The fake mirrors the Postgres pieces the code relies on (lower(username)
-   unique index raising 23505); the same SQL was also run on PGlite. */
+   unique index raising 23505, AND username IS NULL touching no row). */
 const test=require("node:test"), assert=require("node:assert"), crypto=require("crypto");
 process.env.BOT_TOKEN="test-token"; process.env.DATABASE_URL="postgres://fake";
 const T=require("../api/ledger.js")._test;
@@ -52,6 +55,8 @@ class FakeClient{
     }
     if(sql.includes("SET username=$2")){
       const u=d.users.get(params[0]), name=params[1];
+      if(sql.includes("username IS NULL") && u.username)
+        return {rows:[],rowCount:0}; // permanent: the UPDATE touches nothing
       const clash=[...d.users.values()].some(x=>x.telegram_id!==params[0]&&x.username&&
         x.username.toLowerCase()===name.toLowerCase());
       if(clash){ const e=new Error("duplicate key value violates unique constraint");
@@ -94,34 +99,41 @@ test("username format rules",()=>{
   assert.equal(f("yagentfan").name,"yagentfan"); // fans are not impersonation
 });
 
-test("set, check, case-insensitive uniqueness, conflict, change frees old name",async()=>{
+test("chosen once, then permanent: uniqueness, conflict, every change locked",async()=>{
   setup();
+  // before choosing: availability is open, reserved/invalid still refused
+  assert.equal((await call(111,"username_check",{username:"Tone7"})).result.available,true);
+  assert.equal((await call(111,"username_check",{username:"admin"})).result.code,"username_reserved");
+  // first set creates the card identity
   const a=await call(111,"set_username",{username:"Tone7"});
   assert.equal(a.state.username,"Tone7");
   assert.equal(a.result.username,"Tone7");
-  // availability: taken for others in any case, own for the owner, no data leaked
+  assert.equal(a.result.created,true);
+  // a second set is refused locked — free name, same name, case-only, anything
+  assert.equal(await codeOf(call(111,"set_username",{username:"brand_new_name"})),"username_locked");
+  assert.equal(await codeOf(call(111,"set_username",{username:"Tone7"})),"username_locked");
+  assert.equal(await codeOf(call(111,"set_username",{username:"TONE7"})),"username_locked");
+  assert.equal(await codeOf(call(111,"set_username",{username:"9bad"})),"username_locked");
+  // the name is untouched, and the check endpoint says permanent too
+  assert.equal((await call(111,"state")).state.username,"Tone7");
+  const locked=await call(111,"username_check",{username:"whatever"});
+  assert.equal(locked.result.available,false);
+  assert.equal(locked.result.code,"username_locked");
+  assert.equal(locked.result.username,"Tone7");
+  // nobody else can take it, in any case, and no owner data leaks
   const taken=await call(222,"username_check",{username:"tOnE7"});
   assert.equal(taken.result.available,false);
   assert.equal(taken.result.code,"username_taken");
   assert.equal(JSON.stringify(taken.result).includes("111"),false);
-  const own=await call(111,"username_check",{username:"TONE7"});
-  assert.equal(own.result.own,true);
-  const free=await call(222,"username_check",{username:"sabina_x"});
-  assert.equal(free.result.available,true);
-  const bad=await call(222,"username_check",{username:"admin"});
-  assert.equal(bad.result.code,"username_reserved");
-  // direct claim of a taken name hits the unique index -> clean 409-style error
   assert.equal(await codeOf(call(222,"set_username",{username:"tone7"})),"username_taken");
   assert.equal(await codeOf(call(222,"set_username",{username:"official"})),"username_reserved");
   assert.equal(await codeOf(call(222,"set_username",{username:"9bad"})),"username_invalid");
-  // case-only change by the owner is fine
-  assert.equal((await call(111,"set_username",{username:"TONE7"})).state.username,"TONE7");
-  // changing frees the old name immediately
-  assert.equal((await call(111,"set_username",{username:"agent_tone"})).state.username,"agent_tone");
-  assert.equal((await call(222,"set_username",{username:"Tone7"})).state.username,"Tone7");
-  // state carries the custom username; agent number untouched
+  // failed attempts did not lock user 222: their first real choice still works
+  assert.equal((await call(222,"set_username",{username:"sabina_x"})).state.username,"sabina_x");
+  assert.equal(await codeOf(call(222,"set_username",{username:"Tone7"})),"username_locked");
+  // state carries the permanent username; agent number untouched
   const st=await call(111,"state");
-  assert.equal(st.state.username,"agent_tone");
+  assert.equal(st.state.username,"Tone7");
   assert.equal(st.state.agent_id,"YAGENT-000001");
 });
 

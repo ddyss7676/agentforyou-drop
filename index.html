@@ -425,7 +425,7 @@
   /* Agent ID animation: idle sway, pointer tilt, holographic shine,
      neon glow, stars, entrance. Transform/opacity only; the downloaded
      PNG is the still canvas underneath, untouched by any of this. */
-  #agent-stage{position:relative;perspective:1100px;padding:14px 6px 10px}
+  #agent-stage{position:relative;perspective:1100px;padding:16px 8px 12px;overflow:hidden;container-type:inline-size}
   #v-agentid.on #agent-stage{animation:agentEnter .85s cubic-bezier(.16,1.3,.3,1) both}
   @keyframes agentEnter{0%{opacity:0;transform:translateY(46px) rotateX(24deg) scale(.92)}
     60%{opacity:1;transform:translateY(-8px) rotateX(-5deg) scale(1.015)}
@@ -449,8 +449,44 @@
     50%{opacity:1;transform:translateY(-12px) scale(1.25)}}
   #v-agentid.on .agent-about{animation:rise .6s .15s ease both}
   #v-agentid.on .agent-actions{animation:rise .6s .25s ease both}
+  /* Username first: mystery card, permanent warning, celebration */
+  /* Mystery card sizes in cqw (stage width) so it scales like the real
+     canvas card and nothing clips from 320px phones to desktop. */
+  .agent-mystery{position:relative;aspect-ratio:5/3;border-radius:20px;overflow:hidden;border:1px solid #38bdf8;background:radial-gradient(420px 220px at 94% -10%,#0ea5e955,transparent 60%),radial-gradient(380px 220px at -6% 110%,#6d28d955,transparent 60%),linear-gradient(135deg,#020617,#0f172a 60%,#1e1b4b);color:#e0f2fe;display:flex;flex-direction:column;justify-content:space-between;padding:14px 16px;padding:4.2cqw 5cqw;box-shadow:0 18px 40px #00000088,0 0 0 1px #38bdf866}
+  .mystery-head{display:flex;align-items:center;gap:10px;gap:3cqw;min-width:0}
+  .mystery-head img{width:34px;height:34px;width:10cqw;height:10cqw;object-fit:contain;flex:none}
+  .mystery-brand{font-size:18px;font-size:5.4cqw;font-weight:900;letter-spacing:.02em;color:#fff;line-height:1.05;white-space:nowrap}
+  .mystery-kind{font-size:8.5px;font-size:2.5cqw;font-weight:800;letter-spacing:.3em;color:#7dd3fc;white-space:nowrap}
+  .mystery-lock{margin-left:auto;flex:none;display:flex;align-items:center;gap:5px;border:1px solid #f59e0b;color:#fcd34d;background:#f59e0b1f;border-radius:999px;padding:4px 10px;padding:1.4cqw 3cqw;font-size:10px;font-size:2.9cqw;font-weight:900;letter-spacing:.08em;white-space:nowrap}
+  .mystery-lock svg{width:12px;height:12px;width:3.4cqw;height:3.4cqw}
+  .mystery-mid{display:flex;align-items:center;gap:14px;gap:4.5cqw;min-width:0}
+  .mystery-ava{flex:none;width:58px;height:58px;width:17.5cqw;height:17.5cqw;border-radius:50%;border:3px solid #38bdf8;background:linear-gradient(135deg,#312e81,#0c4a6e);display:flex;align-items:center;justify-content:center;font-size:28px;font-size:8.5cqw;font-weight:900;color:#7dd3fc;box-shadow:0 0 26px #0ea5e966}
+  .mystery-bars{flex:1;min-width:0;display:flex;flex-direction:column;gap:9px;gap:2.8cqw}
+  .mystery-bar{height:12px;height:3.6cqw;border-radius:7px;background:linear-gradient(90deg,#38bdf866,#8b5cf666);filter:blur(3px)}
+  .mystery-bar.b2{width:68%;height:10px;height:3cqw}.mystery-bar.b3{width:44%;height:10px;height:3cqw}
+  .mystery-k{font-size:8.5px;font-size:2.5cqw;font-weight:800;letter-spacing:.3em;color:#7dd3fc;white-space:nowrap}
+  .mystery-num{font-size:21px;font-size:6.6cqw;font-weight:900;letter-spacing:.04em;color:#bae6fd;white-space:nowrap;line-height:1.15}
+  .mystery-hint{font-size:11px;font-size:3.3cqw;font-weight:700;color:#a5b4fc;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .un-warn{margin-top:12px;border:1px solid #f59e0b88;background:#f59e0b17;color:#fde68a;border-radius:14px;padding:11px 13px;font-size:13px;font-weight:700;line-height:1.55}
+  #agent-permanent{display:none;text-align:center;font-size:12.5px;font-weight:700;color:#a5b4fc;margin-top:8px;line-height:1.5;overflow-wrap:anywhere}
+  #agent-celebration{display:none;text-align:center;padding:8px 4px 0}
+  #agent-celebration.on{display:block;animation:celebPop .75s cubic-bezier(.16,1.4,.3,1) both}
+  @keyframes celebPop{0%{opacity:0;transform:translateY(18px) scale(.82)}60%{opacity:1;transform:translateY(-4px) scale(1.05)}100%{opacity:1;transform:none}}
+  .celeb-title{font-size:clamp(25px,7.5vw,38px);font-weight:900;line-height:1.15;background:linear-gradient(90deg,#fde047,#38bdf8,#c4b5fd);-webkit-background-clip:text;background-clip:text;color:transparent;overflow-wrap:anywhere}
+  .celeb-sub{font-size:14px;font-weight:700;color:#bae6fd;margin-top:5px;line-height:1.5;overflow-wrap:anywhere}
+  #agent-tilt.agent-reveal{animation:agentReveal 1.4s cubic-bezier(.16,1.25,.3,1) both}
+  @keyframes agentReveal{0%{opacity:0;transform:rotateY(94deg) scale(.68) translateY(34px)}
+    42%{opacity:1;transform:rotateY(-16deg) scale(1.08) translateY(-12px)}
+    68%{transform:rotateY(7deg) scale(.985) translateY(3px)}
+    85%{transform:rotateY(-3deg) scale(1.012)}
+    100%{opacity:1;transform:none}}
+  .agent-glow.burst{animation:agentBurst 1.4s ease both}
+  @keyframes agentBurst{0%{opacity:0;transform:scale(.55)}32%{opacity:1;transform:scale(1.38)}100%{opacity:.75;transform:scale(1)}}
+  #agent-confetti{position:absolute;inset:0;z-index:6;pointer-events:none;width:100%;height:100%}
+  .un-confirm-name{font-size:clamp(22px,7vw,30px);font-weight:900;text-align:center;color:#7dd3fc;margin:14px 0 4px;overflow-wrap:anywhere}
   @media (prefers-reduced-motion:reduce){
     #agent-stage,#agent-sway,.agent-glow,.agent-shine,#agent-stars i,
+    #agent-tilt.agent-reveal,.agent-glow.burst,#agent-celebration.on,
     #v-agentid.on .agent-about,#v-agentid.on .agent-actions{animation:none!important}
     .agent-shine{display:none}
     #agent-tilt{transition:none}
@@ -637,35 +673,58 @@
           <div class="muted">Your official YAGENT identity card</div>
         </div>
       </div>
+      <div id="agent-celebration" role="status">
+        <div class="celeb-title" id="celeb-title">🎉 Congratulations!</div>
+        <div class="celeb-sub" id="celeb-sub">Your Agent ID card is ready.</div>
+      </div>
       <div id="agent-stage">
         <div id="agent-stars"></div>
-        <div class="agent-glow"></div>
+        <div class="agent-glow" id="agent-glow"></div>
         <div id="agent-sway"><div id="agent-tilt">
           <canvas id="agent-card" width="1200" height="720" style="display:none" role="img" aria-label="Your YAGENT Agent ID card"></canvas>
+          <div class="agent-mystery" id="agent-mystery" style="display:none" role="img" aria-label="Your locked YAGENT Agent ID card. Choose your username to reveal it.">
+            <div class="mystery-head">
+              <img src="yagent-logo.png" alt="">
+              <span><span class="mystery-brand">YAGENT</span><br><span class="mystery-kind">AGENT ID CARD</span></span>
+              <span class="mystery-lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>LOCKED</span>
+            </div>
+            <div class="mystery-mid">
+              <div class="mystery-ava">?</div>
+              <div class="mystery-bars"><div class="mystery-bar"></div><div class="mystery-bar b2"></div><div class="mystery-bar b3"></div></div>
+            </div>
+            <div>
+              <div class="mystery-k">AGENT NUMBER</div>
+              <div class="mystery-num">YAGENT-••••••</div>
+              <div class="mystery-hint">Choose your username to reveal your card ✨</div>
+            </div>
+          </div>
           <div class="agent-shine"></div><div class="agent-glare"></div>
         </div></div>
+        <canvas id="agent-confetti" width="0" height="0" aria-hidden="true"></canvas>
       </div>
       <div class="agent-locked" id="agent-locked">
         <div class="lock-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1.6" fill="currentColor" stroke="none"/></svg></div>
         <div style="font-size:18px;font-weight:900" id="agent-locked-title">Your Agent ID is waiting</div>
         <div style="color:#bae6fd;font-size:14px;margin-top:6px;line-height:1.5" id="agent-locked-text">Log in with Telegram and your personal YAGENT Agent ID card is issued automatically — one unique number, yours forever.</div>
       </div>
-      <div class="agent-actions">
+      <div class="agent-actions" id="agent-actions">
         <button class="btn btn-ico" id="agent-download" onclick="downloadAgentCard()" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Download</button>
         <button class="btn ghost btn-ico" id="agent-share" onclick="shareAgentCard()" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></svg> Share</button>
       </div>
+      <div id="agent-permanent"></div>
       <div class="muted" style="text-align:center;font-size:12px" id="agent-note">Issued by the YAGENT server ledger. Your Telegram ID never appears on the card.</div>
     </div>
-    <div class="card agent-username">
-      <div style="font-size:18px;font-weight:800">Choose your username</div>
-      <div class="muted" style="font-size:13px;line-height:1.5;margin-top:4px">Your own YAGENT name, shown on your Agent ID card. Unique for every agent — first come, first served. 3-20 characters: letters, numbers and underscores, starting with a letter.</div>
+    <div class="card agent-username" id="agent-username-card" style="display:none">
+      <div style="font-size:18px;font-weight:800">Create your Agent ID</div>
+      <div class="muted" style="font-size:13px;line-height:1.5;margin-top:4px">One step first: choose your YAGENT username. The moment you confirm it, your personal Agent ID card is issued with its unique number and referral QR. Unique for every agent — first come, first served. 3-20 characters: letters, numbers and underscores, starting with a letter.</div>
       <div class="un-row"><span class="un-at">@</span><input class="swap-in" id="un-input" type="text" maxlength="20" placeholder="yourname" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="Choose your YAGENT username"></div>
       <div id="un-status" class="dim" role="status"></div>
-      <button class="btn" id="un-save" onclick="saveUsername()" disabled>Save username</button>
+      <div class="un-warn">⚠️ Choose carefully: your username is <b>permanent</b>. Once your card is created it can never be changed.</div>
+      <button class="btn" id="un-save" onclick="confirmUsername()" disabled>Create my card</button>
     </div>
     <div class="card agent-about">
       <div style="font-size:18px;font-weight:800;margin-bottom:6px">How your Agent ID works</div>
-      <div class="age-row"><span class="age-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/></svg></span><span class="age-k" style="line-height:1.45"><b style="color:#f5f3ff">One unique number.</b> The server issues it once, in join order. It never changes and nobody else can take it — early agents keep the lowest numbers.</span></div>
+      <div class="age-row"><span class="age-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/></svg></span><span class="age-k" style="line-height:1.45"><b style="color:#f5f3ff">Your username comes first, forever.</b> You choose it once to create the card, and it can never be changed. <b style="color:#f5f3ff">One unique number.</b> The server issues it once, in join order. It never changes and nobody else can take it — early agents keep the lowest numbers.</span></div>
       <div class="age-row"><span class="age-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM21 14v.01M14 21v.01M18 18h3v3h-3z"/></svg></span><span class="age-k" style="line-height:1.45"><b style="color:#f5f3ff">Your QR is your invite.</b> Anyone who scans the card joins through your referral link, and you earn 500,000 YAGENT per friend.</span></div>
       <div class="age-row"><span class="age-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3"/></svg></span><span class="age-k" style="line-height:1.45"><b style="color:#f5f3ff">Tier follows your staking.</b> Bronze, Silver, Gold or Platinum — stake more and your card upgrades itself.</span></div>
     </div>
@@ -715,6 +774,17 @@
       <button class="btn btn-ico" id="agecheckbtn" onclick="runAgeCheck()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Check my age</button>
     </div>
   </section>
+
+  <div class="modal" id="un-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="un-confirm-title">
+    <div class="modal-card">
+      <div style="font-size:20px;font-weight:800" id="un-confirm-title">Create your Agent ID card?</div>
+      <div class="muted" style="font-size:13px;line-height:1.5;margin-top:4px">Check the spelling one last time. This is the name printed on your card:</div>
+      <div class="un-confirm-name" id="un-confirm-name">@yourname</div>
+      <div class="un-warn">⚠️ This username is <b>permanent</b>. It cannot be changed later — not for a typo, not for a new idea.</div>
+      <button class="btn" id="un-confirm-btn" onclick="createAgentCard()">Confirm — create my card 🎉</button>
+      <button class="btn ghost" id="un-cancel-btn" onclick="closeUsernameConfirm()">Cancel</button>
+    </div>
+  </div>
 
   <div class="modal" id="swap-modal">
     <div class="modal-card">
@@ -1281,8 +1351,14 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     return {name:name, username:custom?"@"+custom:(u.username?"@"+u.username:""),
       photo:u.photo_url||"", initials:initials};
   }
-  /* ===== Custom username (server-checked, unique) ===== */
+  /* ===== Username first, then the card (permanent, server-enforced) =====
+     A logged-in agent without a username only ever sees the mystery card:
+     the real canvas is not drawn and the Agent number is not shown
+     anywhere until the username is confirmed. The server refuses any
+     second set_username (username_locked), so there is no edit path here
+     to remove — this form exists only before the card does. */
   let unTimer=null, unSeq=0, unDirty=false, unSynced=null, unOk="";
+  let agentCelebrationPending=false;
   function unStatus(text,cls){
     const el=document.getElementById("un-status"); if(!el) return;
     el.textContent=text; el.className=cls||"dim";
@@ -1298,8 +1374,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
         unDirty=true; unOk=""; btn.disabled=true;
         const v=inp.value.trim().replace(/^@+/,"");
         const seq=++unSeq; clearTimeout(unTimer);
-        if(!v){ unStatus(CS&&CS.username?("Your username is @"+CS.username+". Type a new one to change it."):"Pick a name only you will have.","dim"); return; }
-        if(CS&&v===CS.username){ unStatus("This is your current username.","dim"); return; }
+        if(!v){ unStatus("Pick a name only you will have — it is yours forever.","dim"); return; }
         unStatus("Checking @"+v+" …","dim");
         unTimer=setTimeout(async()=>{
           try{
@@ -1312,56 +1387,159 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
           }catch(e){ if(seq===unSeq) unStatus("Could not check right now. Keep typing or try again in a moment.","bad"); }
         },400);
       });
-      inp.addEventListener("keydown",e=>{ if(e.key==="Enter"&&!btn.disabled) window.saveUsername(); });
+      inp.addEventListener("keydown",e=>{ if(e.key==="Enter"&&!btn.disabled) window.confirmUsername(); });
     }
-    if(!LOGGED_IN){
-      inp.disabled=true; btn.disabled=true; btn.textContent="Log in with Telegram first";
-      unStatus("Log in with Telegram to claim your own @username.","dim"); return;
-    }
-    if(!CS||!CS.agent_id){ inp.disabled=true; btn.disabled=true;
-      unStatus("Loading your Agent ID…","dim"); return; }
     inp.disabled=false;
-    btn.textContent=CS.username?"Change username":"Save username";
-    if(!unDirty && unSynced!==(CS.username||"")){
-      unSynced=CS.username||""; inp.value=unSynced; unOk=""; btn.disabled=true;
-      unStatus(CS.username?("Your username is @"+CS.username+" — it is on your card. Type a new one to change it.")
-        :"Pick a name only you will have. It goes straight onto your card.","dim");
+    if(!unDirty && unSynced!=="onboarding"){
+      unSynced="onboarding"; inp.value=""; unOk=""; btn.disabled=true;
+      unStatus("Pick a name only you will have — it is yours forever.","dim");
     }
   }
-  window.saveUsername=async function(){
-    const btn=document.getElementById("un-save"), inp=document.getElementById("un-input");
-    if(!btn||!inp||!unOk) return;
-    const name=unOk; btn.disabled=true; btn.textContent="Saving…";
+  window.confirmUsername=function(){
+    if(!unOk || (CS&&CS.username)) return;
+    document.getElementById("un-confirm-name").textContent="@"+unOk;
+    const b=document.getElementById("un-confirm-btn");
+    b.disabled=false; b.textContent="Confirm — create my card 🎉";
+    document.getElementById("un-cancel-btn").disabled=false;
+    document.getElementById("un-confirm-modal").classList.add("open");
+  };
+  window.closeUsernameConfirm=function(){
+    document.getElementById("un-confirm-modal").classList.remove("open");
+  };
+  window.createAgentCard=async function(){
+    if(!unOk || (CS&&CS.username)) return;
+    const name=unOk, b=document.getElementById("un-confirm-btn");
+    b.disabled=true; b.textContent="Creating your card…";
+    document.getElementById("un-cancel-btn").disabled=true;
     try{
+      /* deferState: apply the new state ourselves with the celebration
+         armed, so the first paint of the card IS the reveal. */
       const d=await ledger("set_username",{username:name},
-        {quietErrors:["username_taken","username_reserved","username_invalid"]});
+        {deferState:true,
+         quietErrors:["username_taken","username_reserved","username_invalid","username_locked"]});
+      window.closeUsernameConfirm();
       unDirty=false; unSynced=null; unOk=""; agentSig="";
-      syncUsernameForm(); paintAgentCard(); // card redraws with the new name at once
-      unStatus(d.message||("✓ Your username is now @"+name+"."),"ok");
-      toast("Username saved: @"+name);
+      agentCelebrationPending=true;
+      applyServerState(d.state); // paints the card, then celebrates
     }catch(e){
-      unOk=""; btn.disabled=true;
-      btn.textContent=(CS&&CS.username)?"Change username":"Save username";
-      unStatus("✕ "+((e&&e.message)||"Could not save that username."),"bad");
+      window.closeUsernameConfirm();
+      unOk=""; const btn=document.getElementById("un-save"); if(btn) btn.disabled=true;
+      unStatus("✕ "+((e&&e.message)||"Could not create your card. Try again."),"bad");
+      /* Taken in the last second, or already created on another device:
+         reload the server state so the screen shows the truth. */
+      ledger("state").catch(()=>{});
     }
   };
+  /* One-time celebration when the card is born: congratulations banner,
+     3D flip reveal, glow burst and a short neon confetti rain. Screen
+     only — the PNG stays the still canvas. Reduced motion keeps the
+     banner and skips every moving part. */
+  function celebrateAgentCard(){
+    const box=document.getElementById("agent-celebration");
+    if(!box||!CS) return;
+    document.getElementById("celeb-title").textContent="🎉 Congratulations!";
+    document.getElementById("celeb-sub").textContent=
+      "Welcome, @"+CS.username+" — your Agent ID card "+CS.agent_id+
+      " is yours forever. Download it, share it, let friends scan your QR!";
+    box.classList.remove("on"); void box.offsetWidth; box.classList.add("on");
+    const stage=document.getElementById("agent-stage");
+    if(stage&&stage.scrollIntoView) stage.scrollIntoView({behavior:"smooth",block:"center"});
+    if(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const tilt=document.getElementById("agent-tilt"), glow=document.getElementById("agent-glow");
+    if(tilt){ tilt.classList.remove("agent-reveal"); void tilt.offsetWidth;
+      tilt.classList.add("agent-reveal");
+      setTimeout(()=>tilt.classList.remove("agent-reveal"),1500); }
+    if(glow){ glow.classList.remove("burst"); void glow.offsetWidth;
+      glow.classList.add("burst");
+      setTimeout(()=>glow.classList.remove("burst"),1500); }
+    agentConfetti();
+  }
+  function agentConfetti(){
+    const cv=document.getElementById("agent-confetti"), stage=document.getElementById("agent-stage");
+    if(!cv||!stage) return;
+    const W=stage.clientWidth, H=stage.clientHeight;
+    if(!W||!H) return;
+    const dpr=Math.min(2,window.devicePixelRatio||1);
+    cv.width=W*dpr; cv.height=H*dpr;
+    const c=cv.getContext("2d"); c.scale(dpr,dpr);
+    const colors=["#38bdf8","#8b5cf6","#fde047","#34d399","#f472b6","#e0f2fe"];
+    const parts=[];
+    for(let i=0;i<110;i++){
+      const burst=i<55; // half explode from the card, half rain from above
+      parts.push({x:burst?W/2+(Math.random()-.5)*W*.5:Math.random()*W,
+        y:burst?H*.45+(Math.random()-.5)*30:-20-Math.random()*H*.35,
+        vx:burst?(Math.random()-.5)*9:(Math.random()-.5)*1.6,
+        vy:burst?-(3+Math.random()*6):1+Math.random()*2.2,
+        w:5+Math.random()*6, h:3+Math.random()*5, round:Math.random()<.3,
+        rot:Math.random()*Math.PI, vr:(Math.random()-.5)*.35,
+        col:colors[i%colors.length]});
+    }
+    const t0=performance.now();
+    (function frame(t){
+      const el=t-t0;
+      c.clearRect(0,0,W,H);
+      if(el>2900){ cv.width=0; cv.height=0; return; }
+      c.globalAlpha=el>2300?Math.max(0,1-(el-2300)/600):1;
+      for(const p of parts){
+        p.vy+=.14; p.vx*=.985; p.x+=p.vx+Math.sin((el/180)+p.rot)*.7;
+        p.y+=p.vy; p.rot+=p.vr;
+        if(p.y>H+24) continue;
+        c.save(); c.translate(p.x,p.y); c.rotate(p.rot); c.fillStyle=p.col;
+        if(p.round){ c.beginPath(); c.arc(0,0,p.w/2,0,7); c.fill(); }
+        else c.fillRect(-p.w/2,-p.h/2,p.w,p.h);
+        c.restore();
+      }
+      requestAnimationFrame(frame);
+    })(t0);
+  }
+  /* The congratulations belong to the moment of creation: leaving the
+     menu puts the banner away, so re-opening shows the calm card. */
+  document.querySelectorAll(".nav button").forEach(b=>{
+    if(b.dataset.v!=="agentid") b.addEventListener("click",()=>{
+      const box=document.getElementById("agent-celebration");
+      if(box) box.classList.remove("on");
+    });
+  });
   function paintAgentCard(){
     const canvas=document.getElementById("agent-card");
     const locked=document.getElementById("agent-locked");
     if(!canvas||!locked||!CS) return;
     const dl=document.getElementById("agent-download"), sh=document.getElementById("agent-share");
     const shortcut=document.getElementById("p-agent-id");
+    const su=document.getElementById("p-agent-username");
+    const stage=document.getElementById("agent-stage");
+    const mystery=document.getElementById("agent-mystery");
+    const form=document.getElementById("agent-username-card");
+    const actions=document.getElementById("agent-actions");
+    const permanent=document.getElementById("agent-permanent");
+    const show=(el,v)=>{ if(el) el.style.display=v; };
     if(!LOGGED_IN || !CS.agent_id){
-      canvas.style.display="none"; locked.style.display="block";
-      const st0=document.getElementById("agent-stage"); if(st0) st0.style.display="none";
+      /* Guest (or still loading): login invitation, no form, no card. */
+      show(canvas,"none"); show(mystery,"none"); show(stage,"none");
+      show(locked,"block"); show(form,"none"); show(actions,"none");
+      show(permanent,"none");
       if(dl) dl.disabled=true; if(sh) sh.disabled=true;
       if(shortcut) shortcut.textContent=LOGGED_IN?"Loading your card…":"Open your card";
+      if(su) su.style.display="none";
       if(LOGGED_IN){
         document.getElementById("agent-locked-title").textContent="Issuing your Agent ID…";
         document.getElementById("agent-locked-text").textContent=
           "Your card appears here as soon as your server balance loads.";
       }
       agentSig="";
+      return;
+    }
+    if(!CS.username){
+      /* The gate: username first. The real canvas stays undrawn and the
+         Agent number appears nowhere — not here, not in Profile. */
+      if(agentSig){ const c=canvas.getContext("2d");
+        c.clearRect(0,0,canvas.width,canvas.height); agentSig=""; }
+      show(canvas,"none"); show(mystery,"flex"); show(stage,"block");
+      show(locked,"none"); show(form,"block"); show(actions,"none");
+      show(permanent,"none");
+      if(dl) dl.disabled=true; if(sh) sh.disabled=true;
+      if(shortcut) shortcut.textContent="Create your card";
+      if(su) su.style.display="none";
       syncUsernameForm();
       return;
     }
@@ -1387,29 +1565,33 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     }
     const sig=[CS.agent_id,info.name,info.username,tier,joined,ref,
       agentPhoto?"photo":"initials",agentLogo&&agentLogo.complete?"logo":""].join("|");
-    canvas.style.display="block"; locked.style.display="none";
-    const stg=document.getElementById("agent-stage"); if(stg) stg.style.display="block";
+    show(canvas,"block"); show(mystery,"none"); show(stage,"block");
+    show(locked,"none"); show(form,"none"); show(actions,"grid");
+    if(permanent){ permanent.style.display="block";
+      permanent.textContent="🔒 @"+CS.username+" — your username is permanent and cannot be changed."; }
     if(dl) dl.disabled=false; if(sh) sh.disabled=false;
     if(shortcut) shortcut.textContent=CS.agent_id;
-    const su=document.getElementById("p-agent-username");
-    if(su){ su.style.display=CS.username?"block":"none";
-      su.textContent=CS.username?"@"+CS.username:""; }
-    syncUsernameForm();
-    if(sig===agentSig) return;
-    agentSig=sig;
-    drawAgentCard(canvas,{agentId:CS.agent_id,name:info.name,username:info.username,
-      initials:info.initials,joined:joined,tier:tier,ref:ref,
-      logoImg:(agentLogo&&agentLogo.complete&&agentLogo.naturalWidth)?agentLogo:null,
-      photoImg:agentPhoto});
-    if(!agentFontsDone && document.fonts && document.fonts.ready){
-      agentFontsDone=true; // one repaint once Plus Jakarta Sans arrives
-      document.fonts.ready.then(()=>{ agentSig=""; paintAgentCard(); });
+    if(su){ su.style.display="block"; su.textContent="@"+CS.username; }
+    if(sig!==agentSig){
+      agentSig=sig;
+      drawAgentCard(canvas,{agentId:CS.agent_id,name:info.name,username:info.username,
+        initials:info.initials,joined:joined,tier:tier,ref:ref,
+        logoImg:(agentLogo&&agentLogo.complete&&agentLogo.naturalWidth)?agentLogo:null,
+        photoImg:agentPhoto});
+      if(!agentFontsDone && document.fonts && document.fonts.ready){
+        agentFontsDone=true; // one repaint once Plus Jakarta Sans arrives
+        document.fonts.ready.then(()=>{ agentSig=""; paintAgentCard(); });
+      }
+    }
+    if(agentCelebrationPending){
+      agentCelebrationPending=false; // exactly once, at creation
+      requestAnimationFrame(celebrateAgentCard);
     }
   }
   function agentCardBlob(){
     return new Promise((res,rej)=>{
       const canvas=document.getElementById("agent-card");
-      if(!canvas||!CS||!CS.agent_id) return rej(new Error("no card"));
+      if(!canvas||!CS||!CS.agent_id||!CS.username) return rej(new Error("no card"));
       canvas.toBlob(b=>b?res(b):rej(new Error("render failed")),"image/png");
     });
   }

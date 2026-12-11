@@ -532,37 +532,51 @@ async function handle(body) {
 
     if (action==="state") { /* no mutation */ }
     else if (action==="username_check") {
-      /* Authenticated availability check; reveals nothing about other users. */
-      const v=checkUsernameFormat(body.username);
-      if (!v.name) { result={available:false,code:v.code}; message=v.message; }
-      else {
-        const owner=(await client.query(
-          "SELECT telegram_id FROM ledger_users WHERE lower(username)=lower($1) LIMIT 1",
-          [v.name])).rows[0];
-        if (!owner) { result={available:true,username:v.name};
-          message=`@${v.name} is available.`; }
-        else if (Number(owner.telegram_id)===uid) {
-          result={available:true,own:true,username:v.name};
-          message="This is your current username.";
-        } else { result={available:false,code:"username_taken"};
-          message="That username is already taken. Pick another one."; }
+      /* Authenticated availability check; reveals nothing about other users.
+         A username is chosen once, before the Agent ID card is issued, and
+         is permanent — a user who already has one is told so here too. */
+      if (u.username) {
+        result={available:false,code:"username_locked",username:u.username};
+        message=`Your username is @${u.username} — it is permanent and cannot be changed.`;
+      } else {
+        const v=checkUsernameFormat(body.username);
+        if (!v.name) { result={available:false,code:v.code}; message=v.message; }
+        else {
+          const owner=(await client.query(
+            "SELECT telegram_id FROM ledger_users WHERE lower(username)=lower($1) LIMIT 1",
+            [v.name])).rows[0];
+          if (!owner) { result={available:true,username:v.name};
+            message=`@${v.name} is available.`; }
+          else { result={available:false,code:"username_taken"};
+            message="That username is already taken. Pick another one."; }
+        }
       }
     } else if (action==="set_username") {
+      /* Permanent, enforced here and not just hidden in the client: the
+         row is locked FOR UPDATE, an existing name is refused outright,
+         and the UPDATE itself only touches a still-empty username. */
+      if (u.username)
+        throw httpErr(409,"username_locked",
+          `Your username is @${u.username}. Your username is permanent and cannot be changed.`);
       const v=checkUsernameFormat(body.username);
       if (!v.name) throw httpErr(400,v.code,v.message);
       /* Only the caller's own row, and the unique index decides races: a
-         concurrent claim of the same name lands here as 23505, not a dupe.
-         Changing frees the old name immediately (no cooldown for now). */
+         concurrent claim of the same name lands here as 23505, not a dupe. */
+      let r;
       try {
-        await upd("UPDATE ledger_users SET username=$2 WHERE telegram_id=$1",[uid,v.name]);
+        r=await client.query(
+          "UPDATE ledger_users SET username=$2 WHERE telegram_id=$1 AND username IS NULL",
+          [uid,v.name]);
       } catch (e) {
         if (e && e.code==="23505")
           throw httpErr(409,"username_taken","That username is already taken. Pick another one.");
         throw e;
       }
+      if (!r.rowCount)
+        throw httpErr(409,"username_locked","Your username is permanent and cannot be changed.");
       await reload();
-      result={username:u.username||v.name};
-      message=`✅ Your username is now @${result.username}.`;
+      result={username:u.username||v.name,created:true};
+      message=`🎉 Congratulations! Your Agent ID card is ready, @${result.username}.`;
     } else if (action==="welcome") {
       if (u.welcome_claimed) throw httpErr(409,"already_claimed","Welcome bonus already claimed.");
       if (!(await checkChannel(uid))) throw httpErr(403,"join_channel","Join the channel first, then claim the bonus.");

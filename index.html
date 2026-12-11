@@ -468,7 +468,6 @@
   .mystery-num{font-size:21px;font-size:6.6cqw;font-weight:900;letter-spacing:.04em;color:#bae6fd;white-space:nowrap;line-height:1.15}
   .mystery-hint{font-size:11px;font-size:3.3cqw;font-weight:700;color:#a5b4fc;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .un-warn{margin-top:12px;border:1px solid #f59e0b88;background:#f59e0b17;color:#fde68a;border-radius:14px;padding:11px 13px;font-size:13px;font-weight:700;line-height:1.55}
-  #agent-permanent{display:none;text-align:center;font-size:12.5px;font-weight:700;color:#a5b4fc;margin-top:8px;line-height:1.5;overflow-wrap:anywhere}
   #agent-celebration{display:none;text-align:center;padding:8px 4px 0}
   #agent-celebration.on{display:block;animation:celebPop .75s cubic-bezier(.16,1.4,.3,1) both}
   @keyframes celebPop{0%{opacity:0;transform:translateY(18px) scale(.82)}60%{opacity:1;transform:translateY(-4px) scale(1.05)}100%{opacity:1;transform:none}}
@@ -711,8 +710,6 @@
         <button class="btn btn-ico" id="agent-download" onclick="downloadAgentCard()" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Download</button>
         <button class="btn ghost btn-ico" id="agent-share" onclick="shareAgentCard()" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></svg> Share</button>
       </div>
-      <div id="agent-permanent"></div>
-      <div class="muted" style="text-align:center;font-size:12px" id="agent-note">Issued by the YAGENT server ledger. Your Telegram ID never appears on the card.</div>
     </div>
     <div class="card agent-username" id="agent-username-card" style="display:none">
       <div style="font-size:18px;font-weight:800">Create your Agent ID</div>
@@ -783,6 +780,25 @@
       <div class="un-warn">⚠️ This username is <b>permanent</b>. It cannot be changed later — not for a typo, not for a new idea.</div>
       <button class="btn" id="un-confirm-btn" onclick="createAgentCard()">Confirm — create my card 🎉</button>
       <button class="btn ghost" id="un-cancel-btn" onclick="closeUsernameConfirm()">Cancel</button>
+    </div>
+  </div>
+
+  <div class="modal" id="burn-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="burn-confirm-title">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+        <div style="font-size:20px;font-weight:800" id="burn-confirm-title">Burn this NFT?</div>
+        <button type="button" onclick="closeBurnConfirm()" aria-label="Close" style="flex:none;background:#1b0f3f;border:1px solid #7c3aed66;color:#ddd6fe;border-radius:10px;width:32px;height:32px;font-size:15px;line-height:1;cursor:pointer">✕</button>
+      </div>
+      <div style="text-align:center;margin:14px 0 6px">
+        <img id="burn-confirm-img" src="" alt="NFT to burn" style="width:168px;height:168px;object-fit:cover;border-radius:18px;border:2px solid #7c3aed66;display:block;margin:0 auto">
+        <div id="burn-confirm-img-fallback" style="display:none;width:168px;height:168px;border-radius:18px;border:2px solid #7c3aed66;background:#1b0f3f;margin:0 auto;align-items:center;justify-content:center;flex-direction:column;gap:6px"><span style="font-size:34px">🎴</span><span id="burn-confirm-img-fallback-text" style="font-size:12px;font-weight:700;color:#c4b5fd;padding:0 10px">Common NFT · image unavailable</span></div>
+      </div>
+      <div id="burn-confirm-name" style="text-align:center;font-weight:800;font-size:16px">Common NFT</div>
+      <div id="burn-confirm-owned" style="text-align:center;font-size:12px;color:#c4b5fd;margin-top:2px">You own 1</div>
+      <div class="row" style="margin-top:12px"><span class="k">You will receive</span><span class="v" id="burn-confirm-prize">+2,000,000 YAGENT</span></div>
+      <div class="un-warn">⚠️ This action is permanent — the NFT will be burned and cannot be recovered.</div>
+      <button class="btn" id="burn-confirm-btn" onclick="confirmBurnNft()">🔥 Confirm burn</button>
+      <button class="btn ghost" onclick="closeBurnConfirm()">Cancel</button>
     </div>
   </div>
 
@@ -1511,13 +1527,11 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     const mystery=document.getElementById("agent-mystery");
     const form=document.getElementById("agent-username-card");
     const actions=document.getElementById("agent-actions");
-    const permanent=document.getElementById("agent-permanent");
     const show=(el,v)=>{ if(el) el.style.display=v; };
     if(!LOGGED_IN || !CS.agent_id){
       /* Guest (or still loading): login invitation, no form, no card. */
       show(canvas,"none"); show(mystery,"none"); show(stage,"none");
       show(locked,"block"); show(form,"none"); show(actions,"none");
-      show(permanent,"none");
       if(dl) dl.disabled=true; if(sh) sh.disabled=true;
       if(shortcut) shortcut.textContent=LOGGED_IN?"Loading your card…":"Open your card";
       if(su) su.style.display="none";
@@ -1536,7 +1550,6 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
         c.clearRect(0,0,canvas.width,canvas.height); agentSig=""; }
       show(canvas,"none"); show(mystery,"flex"); show(stage,"block");
       show(locked,"none"); show(form,"block"); show(actions,"none");
-      show(permanent,"none");
       if(dl) dl.disabled=true; if(sh) sh.disabled=true;
       if(shortcut) shortcut.textContent="Create your card";
       if(su) su.style.display="none";
@@ -1567,8 +1580,6 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       agentPhoto?"photo":"initials",agentLogo&&agentLogo.complete?"logo":""].join("|");
     show(canvas,"block"); show(mystery,"none"); show(stage,"block");
     show(locked,"none"); show(form,"none"); show(actions,"grid");
-    if(permanent){ permanent.style.display="block";
-      permanent.textContent="🔒 @"+CS.username+" — your username is permanent and cannot be changed."; }
     if(dl) dl.disabled=false; if(sh) sh.disabled=false;
     if(shortcut) shortcut.textContent=CS.agent_id;
     if(su){ su.style.display="block"; su.textContent="@"+CS.username; }
@@ -1818,13 +1829,50 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     const counts=CS.nft_counts||{};
     const owned=NFT_TIERS.filter(t=>(counts[t.key]||0)>0);
     if(!owned.length){ el.innerHTML='<div class="muted">No NFT to burn yet.</div>'; return; }
-    el.innerHTML=owned.map(t=>'<div class="wd-row"><img src="'+t.img+'" alt="'+t.name+'"><div style="flex:1"><div style="font-weight:800;font-size:14px">'+t.name+' NFT ×'+(counts[t.key]||0)+'</div><div class="muted" style="margin:0;font-size:12px">Burn for '+fmt(t.prize)+' YAGENT</div></div><button class="btn" style="width:auto;margin:0;padding:9px 14px;font-size:13px" onclick="burnNft(\''+t.key+'\')">🔥 Burn</button></div>').join("");
+    el.innerHTML=owned.map(t=>'<div class="wd-row"><img src="'+t.img+'" alt="'+t.name+'"><div style="flex:1"><div style="font-weight:800;font-size:14px">'+t.name+' NFT ×'+(counts[t.key]||0)+'</div><div class="muted" style="margin:0;font-size:12px">Burn for '+fmt(t.prize)+' YAGENT</div></div><button class="btn" style="width:auto;margin:0;padding:9px 14px;font-size:13px" onclick="askBurnNft(\''+t.key+'\')">🔥 Burn</button></div>').join("");
   }
-  window.burnNft=async function(key){
+  let pendingBurnKey=null, burnBusy=false;
+  window.burnImgFailed=function(){
+    const im=document.getElementById("burn-confirm-img"), fb=document.getElementById("burn-confirm-img-fallback");
+    if(im) im.style.display="none";
+    if(fb) fb.style.display="flex";
+  };
+  window.askBurnNft=function(key){
     if(!CS) return;
     const t=NFT_TIERS.find(x=>x.key===key); if(!t) return;
-    try{ const d=await ledger("nft_burn",{tier:key}); addHist("🔥",t.name+" NFT burned","+"+fmt(d.result.amount)+" YAGENT","nft"); save(); render(); successPop("NFT Burned!", "+"+fmt(d.result.amount)+" YAGENT added to your balance"); }catch(e){}
+    if(Number((CS.nft_counts||{})[key]||0)<1) return;
+    pendingBurnKey=key;
+    const im=document.getElementById("burn-confirm-img"), fb=document.getElementById("burn-confirm-img-fallback");
+    if(im){ im.style.display="block"; im.onerror=function(){ window.burnImgFailed(); }; im.src=t.img; im.alt=t.name+" NFT"; }
+    if(fb){ fb.style.display="none"; const ft=document.getElementById("burn-confirm-img-fallback-text"); if(ft) ft.textContent=t.name+" NFT · image unavailable"; }
+    const nm=document.getElementById("burn-confirm-name"); if(nm) nm.textContent=t.name+" NFT";
+    const ow=document.getElementById("burn-confirm-owned"); if(ow) ow.textContent="You own "+((CS.nft_counts||{})[key]||0);
+    const pr=document.getElementById("burn-confirm-prize"); if(pr) pr.textContent="+"+fmt(t.prize)+" YAGENT";
+    const btn=document.getElementById("burn-confirm-btn"); if(btn){ btn.disabled=false; btn.textContent="🔥 Confirm burn"; }
+    const m=document.getElementById("burn-confirm-modal"); if(m) m.classList.add("open");
   };
+  window.closeBurnConfirm=function(){
+    pendingBurnKey=null;
+    const m=document.getElementById("burn-confirm-modal"); if(m) m.classList.remove("open");
+  };
+  window.confirmBurnNft=async function(){
+    const key=pendingBurnKey; if(!key||burnBusy||!CS) return;
+    const t=NFT_TIERS.find(x=>x.key===key); if(!t) return;
+    burnBusy=true;
+    const btn=document.getElementById("burn-confirm-btn"); if(btn){ btn.disabled=true; btn.textContent="Burning…"; }
+    try{
+      const d=await ledger("nft_burn",{tier:key});
+      closeBurnConfirm();
+      addHist("🔥",t.name+" NFT burned","+"+fmt(d.result.amount)+" YAGENT","nft"); save(); render();
+      successPop("NFT Burned!", "+"+fmt(d.result.amount)+" YAGENT added to your balance");
+    }catch(e){}
+    finally{ burnBusy=false; if(btn){ btn.disabled=false; btn.textContent="🔥 Confirm burn"; } }
+  };
+  (function(){
+    const m=document.getElementById("burn-confirm-modal"); if(!m) return;
+    m.addEventListener("click",function(e){ if(e.target===m) closeBurnConfirm(); });
+    document.addEventListener("keydown",function(e){ if(e.key==="Escape"&&m.classList.contains("open")) closeBurnConfirm(); });
+  })();
   async function doNftDraw(result){
     const tier=NFT_TIERS.find(t=>t.key===(result&&result.tier))||NFT_TIERS[0];
     const r=document.getElementById("nft-result"), b=document.getElementById("nft-draw-btn");

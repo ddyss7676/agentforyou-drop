@@ -92,6 +92,25 @@ async function ensureSchema(client) {
       status TEXT NOT NULL DEFAULT 'reserved',
       created_at BIGINT NOT NULL,
       expires_at BIGINT NOT NULL)`);
+    /* Agent ID card: one persistent, server-issued number per user.
+       The sequence is the only source of numbers and a unique index
+       backstops it, so two users can never share a number and a client
+       can never pick its own. Users who predate the column are backfilled
+       here (before any request transaction, so no row locks are held) in
+       join order: created_at, then telegram_id as a stable tiebreak.
+       Each UPDATE re-checks agent_no IS NULL, so a concurrent cold start
+       that already numbered a row simply skips it. */
+    await client.query(`CREATE SEQUENCE IF NOT EXISTS agent_no_seq START WITH 1`);
+    await client.query(`ALTER TABLE ledger_users ADD COLUMN IF NOT EXISTS agent_no BIGINT`);
+    await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS ledger_users_agent_no_uidx
+      ON ledger_users(agent_no) WHERE agent_no IS NOT NULL`);
+    const missing=(await client.query(
+      `SELECT telegram_id FROM ledger_users WHERE agent_no IS NULL
+       ORDER BY created_at ASC, telegram_id ASC`)).rows;
+    for (const r of missing)
+      await client.query(
+        `UPDATE ledger_users SET agent_no=nextval('agent_no_seq')
+         WHERE telegram_id=$1 AND agent_no IS NULL`,[r.telegram_id]);
   })();
   if (!deps.pool) schemaReady = run;
   return run;
@@ -251,6 +270,19 @@ function nftTier(r100) {
   for (const t of NFT_TIERS) { if (roll<t.odds) return t; roll-=t.odds; }
   return NFT_TIERS[0];
 }
+function agentIdOf(u) {
+  const n=Number(u&&u.agent_no||0);
+  return n>0 ? "YAGENT-"+String(n).padStart(6,"0") : "";
+}
+/* Issue this user's Agent number once. Only ever touches the caller's own
+   row inside a request transaction, so concurrent requests cannot
+   deadlock on each other's rows; the sequence keeps numbers unique. */
+async function assignAgentNo(client, uid) {
+  const r=await client.query(
+    `UPDATE ledger_users SET agent_no=nextval('agent_no_seq')
+     WHERE telegram_id=$1 AND agent_no IS NULL RETURNING agent_no`,[uid]);
+  return r.rows[0] ? Number(r.rows[0].agent_no) : 0;
+}
 function publicState(u, now) {
   const bal=Number(u.balance||0), st=Number(u.staked||0);
   const [lvl,rate]=levelOf(st);
@@ -266,6 +298,8 @@ function publicState(u, now) {
     mine_last:Number(u.last_mining_collect)||Number(u.created_at)||now,
     mine_accrued:miningAccrued(u,now),
     stake_ts:Number(u.stake_started||0), last_collect:Number(u.last_stake_collect||0),
+    agent_no:Number(u.agent_no||0), agent_id:agentIdOf(u),
+    joined_at:Number(u.created_at||0),
     server_time:now,
   };
 }
@@ -361,6 +395,7 @@ async function handleBot(body, action, now) {
       await client.query(
         `INSERT INTO ledger_users(telegram_id,created_at,last_mining_collect)
          VALUES($1,$2,$2) ON CONFLICT (telegram_id) DO NOTHING`,[p.uid,now]);
+      await assignAgentNo(client, p.uid);
       const ins = await client.query(`INSERT INTO ledger_entries(idempotency_key,telegram_id,type,amount,meta,created_at)
         VALUES($1,$2,$3,$4,'{}'::jsonb,$5) ON CONFLICT (idempotency_key) DO NOTHING RETURNING id`,
         [p.idem, p.uid, p.type, p.amount, now]);
@@ -428,6 +463,7 @@ async function handle(body) {
       `INSERT INTO ledger_users(telegram_id,created_at,last_mining_collect)
        VALUES($1,$2,$2) ON CONFLICT (telegram_id) DO NOTHING`,[uid,now]);
     let u=(await client.query("SELECT * FROM ledger_users WHERE telegram_id=$1 FOR UPDATE",[uid])).rows[0];
+    if (!u.agent_no) u.agent_no=await assignAgentNo(client, uid);
     /* Refund this user's expired, unconsumed withdraw reservations once. */
     const expired=(await client.query(
       `SELECT id,amount FROM withdraw_reservations
@@ -660,5 +696,5 @@ module.exports = async (req,res) => {
       message:status>=500&&!e.code?"Server ledger error. Try again later.":e.message});
   }
 };
-module.exports._test={validateInitData,validateTelegramLogin,issueWebSession,validateWebSession,spinPrize,nftTier,ageYears,ageReward,miningAccrued,stakeAccrued,publicState,handle,verifyPayment,verifySigner,validWallet,
+module.exports._test={validateInitData,validateTelegramLogin,issueWebSession,validateWebSession,spinPrize,nftTier,ageYears,ageReward,miningAccrued,stakeAccrued,publicState,handle,verifyPayment,verifySigner,validWallet,agentIdOf,
   setDeps(d){deps=d||{};},config};

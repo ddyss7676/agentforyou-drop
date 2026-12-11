@@ -18,7 +18,9 @@ class FakeClient{
   release(){}
   async query(sql,params=[]){
     const d=this.db;
-    if(/CREATE TABLE|BEGIN|COMMIT|ROLLBACK/.test(sql)) return {rows:[],rowCount:0};
+    if(/CREATE TABLE|CREATE SEQUENCE|ALTER TABLE|CREATE UNIQUE INDEX|BEGIN|COMMIT|ROLLBACK/.test(sql)) return {rows:[],rowCount:0};
+    if(sql.includes("SELECT telegram_id FROM ledger_users WHERE agent_no IS NULL"))
+      return {rows:(d.user&&!d.user.agent_no)?[{telegram_id:d.user.telegram_id}]:[]};
     if(sql.includes("INSERT INTO ledger_users")){
       if(!d.user) d.user={telegram_id:params[0],balance:0,staked:0,usdt:0,created_at:params[1],
         last_mining_collect:params[1],tap_day:"",tap_earned:0,tap_last_at:0,spins_used:0,
@@ -64,6 +66,10 @@ class FakeClient{
     }
     if(sql.includes("UPDATE ledger_users")){
       const u=d.user;
+      if(sql.includes("agent_no=nextval")){
+        if(!u.agent_no) u.agent_no=(d.seq=(d.seq||0)+1);
+        return {rows:[{agent_no:u.agent_no}],rowCount:1};
+      }
       if(sql.includes("welcome_claimed=TRUE")){u.balance+=params[1];u.welcome_claimed=true;}
       else if(sql.includes("age_claimed=TRUE")){u.balance+=params[1];u.age_claimed=true;}
       else if(sql.includes("last_mining_collect=$3")){u.balance+=params[1];u.last_mining_collect=params[2];}

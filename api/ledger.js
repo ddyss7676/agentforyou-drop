@@ -111,6 +111,12 @@ async function ensureSchema(client) {
       await client.query(
         `UPDATE ledger_users SET agent_no=nextval('agent_no_seq')
          WHERE telegram_id=$1 AND agent_no IS NULL`,[r.telegram_id]);
+    /* Custom username chosen by the user: stored server-side only, unique
+       case-insensitively. The expression unique index is the authority on
+       races — two concurrent claims of the same name cannot both win. */
+    await client.query(`ALTER TABLE ledger_users ADD COLUMN IF NOT EXISTS username TEXT`);
+    await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS ledger_users_username_uidx
+      ON ledger_users(lower(username)) WHERE username IS NOT NULL`);
   })();
   if (!deps.pool) schemaReady = run;
   return run;
@@ -274,6 +280,38 @@ function agentIdOf(u) {
   const n=Number(u&&u.agent_no||0);
   return n>0 ? "YAGENT-"+String(n).padStart(6,"0") : "";
 }
+/* Custom username rules, enforced server-side (the client is never trusted):
+   3-20 chars, letters/digits/underscore, must start with a letter, no double
+   or trailing underscore. Impersonation names and clear profanity are
+   reserved; comparison ignores case and underscores, so "y_agent" and
+   "YAGENT" are both caught. Returns {name} or {code, message}. */
+const RESERVED_USERNAMES=new Set(["admin","administrator","yagent","yagentcoin",
+  "official","support","team","moderator","mod","system","telegram",
+  "theagentyoubot","theagent","agentforyou","help","helpdesk","staff","root",
+  "owner","founder","yagentofficial","officialyagent","yagentteam",
+  "yagentsupport","yagentadmin","yagentmod","agentforyouofficial",
+  "agentforyouteam","agentforyousupport","telegramofficial","sysadmin",
+  "superadmin","webmaster","security","verified","yagentverified"]);
+const BANNED_USERNAME_PARTS=["fuck","bitch","cunt","nigger","nigga","faggot",
+  "asshole","pussy","whore","porn","nazi","hitler","kontol","memek","ngentot",
+  "jancok","bangsat","bajingan"];
+function checkUsernameFormat(raw) {
+  if (typeof raw!=="string")
+    return {code:"username_invalid",message:"Enter a username first."};
+  const name=raw.trim().replace(/^@/,"");
+  if (name.length<3 || name.length>20)
+    return {code:"username_invalid",message:"Username must be 3-20 characters."};
+  if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(name))
+    return {code:"username_invalid",
+      message:"Use letters, numbers and underscores only, and start with a letter."};
+  if (name.includes("__") || name.endsWith("_"))
+    return {code:"username_invalid",
+      message:"No double underscores, and the username cannot end with an underscore."};
+  const flat=name.toLowerCase().replace(/_/g,"");
+  if (RESERVED_USERNAMES.has(flat) || BANNED_USERNAME_PARTS.some(w=>flat.includes(w)))
+    return {code:"username_reserved",message:"That username is reserved. Pick another one."};
+  return {name};
+}
 /* Issue this user's Agent number once. Only ever touches the caller's own
    row inside a request transaction, so concurrent requests cannot
    deadlock on each other's rows; the sequence keeps numbers unique. */
@@ -298,7 +336,7 @@ function publicState(u, now) {
     mine_last:Number(u.last_mining_collect)||Number(u.created_at)||now,
     mine_accrued:miningAccrued(u,now),
     stake_ts:Number(u.stake_started||0), last_collect:Number(u.last_stake_collect||0),
-    agent_no:Number(u.agent_no||0), agent_id:agentIdOf(u),
+    agent_no:Number(u.agent_no||0), agent_id:agentIdOf(u), username:u.username||"",
     joined_at:Number(u.created_at||0),
     server_time:now,
   };
@@ -453,7 +491,10 @@ async function handle(body) {
   }
   const uid=user.id;
   const idem=String((body&&body.idempotencyKey)||"");
-  if (action!=="state" && !/^[A-Za-z0-9_-]{8,128}$/.test(idem))
+  /* Username reads/writes are profile settings, not ledger movements: no
+     idempotency entry is recorded for them. */
+  const plain=["state","username_check","set_username"].includes(action);
+  if (!plain && !/^[A-Za-z0-9_-]{8,128}$/.test(idem))
     throw httpErr(400,"bad_idempotency_key","Missing request key. Try again.");
   const client=await getPool().connect();
   try {
@@ -477,7 +518,7 @@ async function handle(body) {
     }
     if (expired.length)
       u=(await client.query("SELECT * FROM ledger_users WHERE telegram_id=$1",[uid])).rows[0];
-    if (action!=="state") {
+    if (!plain) {
       const prev=(await client.query(
         "SELECT type,amount,meta FROM ledger_entries WHERE idempotency_key=$1",[idem])).rows[0];
       if (prev) {
@@ -490,7 +531,39 @@ async function handle(body) {
     const reload=async()=>{ u=(await client.query("SELECT * FROM ledger_users WHERE telegram_id=$1",[uid])).rows[0]; };
 
     if (action==="state") { /* no mutation */ }
-    else if (action==="welcome") {
+    else if (action==="username_check") {
+      /* Authenticated availability check; reveals nothing about other users. */
+      const v=checkUsernameFormat(body.username);
+      if (!v.name) { result={available:false,code:v.code}; message=v.message; }
+      else {
+        const owner=(await client.query(
+          "SELECT telegram_id FROM ledger_users WHERE lower(username)=lower($1) LIMIT 1",
+          [v.name])).rows[0];
+        if (!owner) { result={available:true,username:v.name};
+          message=`@${v.name} is available.`; }
+        else if (Number(owner.telegram_id)===uid) {
+          result={available:true,own:true,username:v.name};
+          message="This is your current username.";
+        } else { result={available:false,code:"username_taken"};
+          message="That username is already taken. Pick another one."; }
+      }
+    } else if (action==="set_username") {
+      const v=checkUsernameFormat(body.username);
+      if (!v.name) throw httpErr(400,v.code,v.message);
+      /* Only the caller's own row, and the unique index decides races: a
+         concurrent claim of the same name lands here as 23505, not a dupe.
+         Changing frees the old name immediately (no cooldown for now). */
+      try {
+        await upd("UPDATE ledger_users SET username=$2 WHERE telegram_id=$1",[uid,v.name]);
+      } catch (e) {
+        if (e && e.code==="23505")
+          throw httpErr(409,"username_taken","That username is already taken. Pick another one.");
+        throw e;
+      }
+      await reload();
+      result={username:u.username||v.name};
+      message=`✅ Your username is now @${result.username}.`;
+    } else if (action==="welcome") {
       if (u.welcome_claimed) throw httpErr(409,"already_claimed","Welcome bonus already claimed.");
       if (!(await checkChannel(uid))) throw httpErr(403,"join_channel","Join the channel first, then claim the bonus.");
       amount=WELCOME;
@@ -658,7 +731,7 @@ async function handle(body) {
       throw httpErr(400,"unknown_action","Unknown action.");
     }
 
-    if (action!=="state") {
+    if (!plain) {
       await client.query(`INSERT INTO ledger_entries(idempotency_key,telegram_id,type,amount,meta,created_at)
         VALUES($1,$2,$3,$4,$5::jsonb,$6)`,
         [idem,uid,action,amount,JSON.stringify(result),now]);
@@ -696,5 +769,5 @@ module.exports = async (req,res) => {
       message:status>=500&&!e.code?"Server ledger error. Try again later.":e.message});
   }
 };
-module.exports._test={validateInitData,validateTelegramLogin,issueWebSession,validateWebSession,spinPrize,nftTier,ageYears,ageReward,miningAccrued,stakeAccrued,publicState,handle,verifyPayment,verifySigner,validWallet,agentIdOf,
+module.exports._test={validateInitData,validateTelegramLogin,issueWebSession,validateWebSession,spinPrize,nftTier,ageYears,ageReward,miningAccrued,stakeAccrued,publicState,handle,verifyPayment,verifySigner,validWallet,agentIdOf,checkUsernameFormat,
   setDeps(d){deps=d||{};},config};

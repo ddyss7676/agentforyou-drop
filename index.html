@@ -405,6 +405,14 @@
   .agent-shortcut .as-k{font-size:11px;font-weight:800;letter-spacing:.14em;color:#7dd3fc}
   .agent-shortcut .as-v{font-size:19px;font-weight:900;letter-spacing:.02em;white-space:nowrap}
   .agent-shortcut .as-go{margin-left:auto;font-size:22px;color:#7dd3fc;flex:none}
+  .agent-shortcut .as-u{font-size:13px;font-weight:800;color:#7dd3fc;overflow-wrap:anywhere}
+  .un-row{display:flex;align-items:stretch;gap:0;margin-top:12px}
+  .un-at{display:flex;align-items:center;padding:0 4px 0 16px;font-size:18px;font-weight:900;color:#7dd3fc;background:#1b0f3f;border:1px solid #7c3aed66;border-right:0;border-radius:14px 0 0 14px}
+  #un-input{flex:1;min-width:0;margin-top:0;border-radius:0 14px 14px 0;padding-left:2px;font-weight:800;letter-spacing:.01em}
+  #un-input.un-ok{border-color:#22c55e;box-shadow:0 0 0 3px #22c55e33}
+  #un-input.un-bad{border-color:#ef4444;box-shadow:0 0 0 3px #ef444433}
+  #un-status{font-size:13px;font-weight:700;margin-top:9px;min-height:18px;line-height:1.45}
+  #un-status.ok{color:#4ade80}#un-status.bad{color:#f87171}#un-status.dim{color:#a5b4fc}
   @media (min-width:900px){
     .nav{width:min(880px,94vw);padding:10px 12px}
     .nav button{font-size:13px;padding:8px 2px;letter-spacing:0}
@@ -412,6 +420,7 @@
     .nav button span svg{width:24px;height:24px}
     #v-agentid .agent-wrap{grid-column:1/-1;max-width:760px;width:100%;margin:0 auto}
     #v-agentid .agent-about{grid-column:1/-1;max-width:760px;width:100%;margin:0 auto}
+    #v-agentid .agent-username{grid-column:1/-1;max-width:760px;width:100%;margin:0 auto}
   }
   /* Agent ID animation: idle sway, pointer tilt, holographic shine,
      neon glow, stars, entrance. Transform/opacity only; the downloaded
@@ -647,6 +656,13 @@
       </div>
       <div class="muted" style="text-align:center;font-size:12px" id="agent-note">Issued by the YAGENT server ledger. Your Telegram ID never appears on the card.</div>
     </div>
+    <div class="card agent-username">
+      <div style="font-size:18px;font-weight:800">Choose your username</div>
+      <div class="muted" style="font-size:13px;line-height:1.5;margin-top:4px">Your own YAGENT name, shown on your Agent ID card. Unique for every agent — first come, first served. 3-20 characters: letters, numbers and underscores, starting with a letter.</div>
+      <div class="un-row"><span class="un-at">@</span><input class="swap-in" id="un-input" type="text" maxlength="20" placeholder="yourname" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="Choose your YAGENT username"></div>
+      <div id="un-status" class="dim" role="status"></div>
+      <button class="btn" id="un-save" onclick="saveUsername()" disabled>Save username</button>
+    </div>
     <div class="card agent-about">
       <div style="font-size:18px;font-weight:800;margin-bottom:6px">How your Agent ID works</div>
       <div class="age-row"><span class="age-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/></svg></span><span class="age-k" style="line-height:1.45"><b style="color:#f5f3ff">One unique number.</b> The server issues it once, in join order. It never changes and nobody else can take it — early agents keep the lowest numbers.</span></div>
@@ -658,7 +674,7 @@
   <section class="view" id="v-profile">
     <button class="agent-shortcut" onclick="go('agentid')">
       <img src="yagent-logo.png" alt="YAGENT">
-      <span><span class="as-k">AGENT ID</span><br><span class="as-v" id="p-agent-id">Open your card</span></span>
+      <span><span class="as-k">AGENT ID</span><br><span class="as-v" id="p-agent-id">Open your card</span><span class="as-u" id="p-agent-username" style="display:none"></span></span>
       <span class="as-go">›</span>
     </button>
     <div class="card">
@@ -971,7 +987,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       nft_counts:st.nft_counts||{},nft_free_used:st.nft_free_used||0,packs:st.packs||[],
       hash:st.hash||1,earn_rate:st.earn_rate||50000,mine_last:st.mine_last||nowS(),
       stake_ts:st.stake_ts||0,last_collect:st.last_collect||0,
-      agent_no:st.agent_no||0,agent_id:st.agent_id||"",joined_at:st.joined_at||0,hist:hist};
+      agent_no:st.agent_no||0,agent_id:st.agent_id||"",username:st.username||"",joined_at:st.joined_at||0,hist:hist};
     ledgerReady=true; save(); render();
   }
   function ledgerBanner(show){
@@ -1256,13 +1272,79 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   let agentLogo=null, agentPhoto=null, agentPhotoSrc="", agentSig="", agentFontsDone=false;
   function agentUserInfo(){
     const u=window.TG_USER||WEB_USER||{};
+    const custom=(CS&&CS.username)||"";
     const name=[u.first_name,u.last_name].filter(Boolean).join(" ").trim()
-      || (u.username?"@"+u.username:"YAGENT Agent");
+      || (custom?"@"+custom:(u.username?"@"+u.username:"YAGENT Agent"));
     const initials=name.replace(/^@/,"").split(/\s+/).filter(Boolean)
       .slice(0,2).map(s=>s[0].toUpperCase()).join("")||"A";
-    return {name:name, username:u.username?"@"+u.username:"",
+    /* The username the user chose replaces the Telegram one on the card. */
+    return {name:name, username:custom?"@"+custom:(u.username?"@"+u.username:""),
       photo:u.photo_url||"", initials:initials};
   }
+  /* ===== Custom username (server-checked, unique) ===== */
+  let unTimer=null, unSeq=0, unDirty=false, unSynced=null, unOk="";
+  function unStatus(text,cls){
+    const el=document.getElementById("un-status"); if(!el) return;
+    el.textContent=text; el.className=cls||"dim";
+    const inp=document.getElementById("un-input");
+    if(inp){ inp.classList.toggle("un-ok",cls==="ok"); inp.classList.toggle("un-bad",cls==="bad"); }
+  }
+  function syncUsernameForm(){
+    const inp=document.getElementById("un-input"), btn=document.getElementById("un-save");
+    if(!inp||!btn) return;
+    if(!inp.dataset.bound){
+      inp.dataset.bound="1";
+      inp.addEventListener("input",()=>{
+        unDirty=true; unOk=""; btn.disabled=true;
+        const v=inp.value.trim().replace(/^@+/,"");
+        const seq=++unSeq; clearTimeout(unTimer);
+        if(!v){ unStatus(CS&&CS.username?("Your username is @"+CS.username+". Type a new one to change it."):"Pick a name only you will have.","dim"); return; }
+        if(CS&&v===CS.username){ unStatus("This is your current username.","dim"); return; }
+        unStatus("Checking @"+v+" …","dim");
+        unTimer=setTimeout(async()=>{
+          try{
+            const d=await ledger("username_check",{username:v},{deferState:true});
+            if(seq!==unSeq) return; // a newer keystroke owns the status line
+            const r=d.result||{};
+            if(r.available){ unOk=v; btn.disabled=false;
+              unStatus("✓ "+(d.message||("@"+v+" is available.")),"ok"); }
+            else unStatus("✕ "+(d.message||"That username cannot be used."),"bad");
+          }catch(e){ if(seq===unSeq) unStatus("Could not check right now. Keep typing or try again in a moment.","bad"); }
+        },400);
+      });
+      inp.addEventListener("keydown",e=>{ if(e.key==="Enter"&&!btn.disabled) window.saveUsername(); });
+    }
+    if(!LOGGED_IN){
+      inp.disabled=true; btn.disabled=true; btn.textContent="Log in with Telegram first";
+      unStatus("Log in with Telegram to claim your own @username.","dim"); return;
+    }
+    if(!CS||!CS.agent_id){ inp.disabled=true; btn.disabled=true;
+      unStatus("Loading your Agent ID…","dim"); return; }
+    inp.disabled=false;
+    btn.textContent=CS.username?"Change username":"Save username";
+    if(!unDirty && unSynced!==(CS.username||"")){
+      unSynced=CS.username||""; inp.value=unSynced; unOk=""; btn.disabled=true;
+      unStatus(CS.username?("Your username is @"+CS.username+" — it is on your card. Type a new one to change it.")
+        :"Pick a name only you will have. It goes straight onto your card.","dim");
+    }
+  }
+  window.saveUsername=async function(){
+    const btn=document.getElementById("un-save"), inp=document.getElementById("un-input");
+    if(!btn||!inp||!unOk) return;
+    const name=unOk; btn.disabled=true; btn.textContent="Saving…";
+    try{
+      const d=await ledger("set_username",{username:name},
+        {quietErrors:["username_taken","username_reserved","username_invalid"]});
+      unDirty=false; unSynced=null; unOk=""; agentSig="";
+      syncUsernameForm(); paintAgentCard(); // card redraws with the new name at once
+      unStatus(d.message||("✓ Your username is now @"+name+"."),"ok");
+      toast("Username saved: @"+name);
+    }catch(e){
+      unOk=""; btn.disabled=true;
+      btn.textContent=(CS&&CS.username)?"Change username":"Save username";
+      unStatus("✕ "+((e&&e.message)||"Could not save that username."),"bad");
+    }
+  };
   function paintAgentCard(){
     const canvas=document.getElementById("agent-card");
     const locked=document.getElementById("agent-locked");
@@ -1280,6 +1362,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
           "Your card appears here as soon as your server balance loads.";
       }
       agentSig="";
+      syncUsernameForm();
       return;
     }
     const info=agentUserInfo();
@@ -1308,6 +1391,10 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     const stg=document.getElementById("agent-stage"); if(stg) stg.style.display="block";
     if(dl) dl.disabled=false; if(sh) sh.disabled=false;
     if(shortcut) shortcut.textContent=CS.agent_id;
+    const su=document.getElementById("p-agent-username");
+    if(su){ su.style.display=CS.username?"block":"none";
+      su.textContent=CS.username?"@"+CS.username:""; }
+    syncUsernameForm();
     if(sig===agentSig) return;
     agentSig=sig;
     drawAgentCard(canvas,{agentId:CS.agent_id,name:info.name,username:info.username,
@@ -1879,7 +1966,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     CS={bal:0,st:0,usdt:0,claimed:0,ch:0,age_claimed:0,tap_earned:0,tap_day:todayWIB(),
       spins_used:0,refcount:0,synced_ref:0,nft_counts:{},nft_free_used:0,packs:[],
       hash:1,earn_rate:50000,mine_last:nowS(),stake_ts:0,last_collect:0,
-      agent_no:0,agent_id:"",joined_at:0,hist:oldHist};
+      agent_no:0,agent_id:"",username:"",joined_at:0,hist:oldHist};
     render();
     document.getElementById("bal").textContent="…";
     try{

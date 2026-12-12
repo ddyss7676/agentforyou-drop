@@ -596,6 +596,7 @@
         <button data-f="mining" onclick="setHistFilter('mining')">⛏️ Mining</button>
         <button data-f="withdraw" onclick="setHistFilter('withdraw')">💸 Withdraw</button>
         <button data-f="transfer" onclick="setHistFilter('transfer')">✈️ Send</button>
+        <button data-f="received" onclick="setHistFilter('received')">📥 Received</button>
         <button data-f="staking" onclick="setHistFilter('staking')">🔒 Staking</button>
         <button data-f="nft" onclick="setHistFilter('nft')">🎴 NFT Draws</button>
         <button data-f="purchase" onclick="setHistFilter('purchase')">🛒 Purchases</button>
@@ -1225,23 +1226,45 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   }
   /* Incoming member transfers from the server state: merge once into the
      local Transaction History (dedupe by the server entry key), so the
-     recipient sees "Received …" without a realtime channel. */
+     recipient sees "Received …" without a realtime channel. They get
+     their own "received" category/filter, separate from outgoing Send. */
+  // received-history-start
+  function isReceivedHist(x){
+    if(!x) return false;
+    if(x.cat==="received") return true;
+    if(typeof x.key==="string" && x.key.indexOf("transfer-in:")===0) return true;
+    // Entries merged before the Received filter existed: cat "transfer",
+    // label "Received …", positive amount.
+    return typeof x.label==="string" && x.label.indexOf("Received ")===0 &&
+      typeof x.amount==="string" && x.amount.charAt(0)==="+";
+  }
   function mergeTransferHistory(list){
-    if(!CS || !list.length) return;
+    if(!CS || !Array.isArray(list)) return;
     CS.hist=CS.hist||[];
     let changed=false;
+    // Migrate legacy incoming entries in place so the persisted history
+    // matches the Received filter even before any new transfer arrives.
+    for (const x of CS.hist){
+      if (isReceivedHist(x) && (x.cat!=="received" || x.icon!=="📥")){
+        x.cat="received"; x.icon="📥"; changed=true;
+      }
+    }
+    const fresh=[];
     for (const tr of list){
       const key="transfer-in:"+(tr.key||"");
-      if (CS.hist.some(x=>x.key===key)) continue;
-      CS.hist.unshift({t:Number(tr.created_at||0)*1000||Date.now(),
-        icon:"✈️", label:"Received "+fmt(tr.amount)+" YAGENT from "+(tr.from_display||"a member"),
-        amount:"+"+fmt(tr.amount)+" YAGENT", cat:"transfer", key:key});
-      changed=true;
+      if (CS.hist.some(x=>x.key===key) || fresh.some(x=>x.key===key)) continue;
+      fresh.push({t:Number(tr.created_at||0)*1000||Date.now(),
+        icon:"📥", label:"Received "+fmt(tr.amount)+" YAGENT from "+(tr.from_display||"a member"),
+        amount:"+"+fmt(tr.amount)+" YAGENT", cat:"received", key:key});
     }
+    if (fresh.length){ CS.hist=fresh.concat(CS.hist); changed=true; }
     if (!changed) return;
+    // Newest first across the whole merged history (stable for equal times).
+    CS.hist.sort((a,b)=>(Number(b.t)||0)-(Number(a.t)||0));
     if (CS.hist.length>50) CS.hist.length=50;
     save(); renderHist();
   }
+  // received-history-end
   window.webLogin = async function(auth){
     try{
       const d=await ledger("web_login",{webAuth:auth},{deferState:true});
@@ -1332,19 +1355,27 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   function paintMineProgress(){ const t=document.getElementById("m-prog-txt"), b=document.getElementById("m-prog-bar"); if(!t||!b) return; const total=Math.min(MINE_CAP,(S.gmined||0)+(Date.now()-G_T0)/1000*Math.max(1,S.uc||1)*50000/86400); const pct=total/MINE_CAP*100; t.textContent=pct.toFixed(4)+"%"; b.style.width=Math.min(100,pct)+"%"; }
   function save(){ store.set("state_v1", JSON.stringify(CS)); }
   function addHist(icon,label,amount,cat){ if(!CS) return; CS.hist=CS.hist||[]; CS.hist.unshift({t:Date.now(),icon:icon,label:label,amount:amount,cat:cat||""}); if(CS.hist.length>50) CS.hist.length=50; }
+  // hist-render-start
   let histFilter="all";
-  function histCat(x){ if(x.cat) return x.cat; if(x.icon==="⛏️") return "mining"; if(x.icon==="🎴") return "nft"; if(x.icon==="🛒") return "purchase"; return "staking"; }
+  function escHist(s){ return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;"); }
+  function histCat(x){ if(isReceivedHist(x)) return "received"; if(x.cat) return x.cat; if(x.icon==="⛏️") return "mining"; if(x.icon==="🎴") return "nft"; if(x.icon==="🛒") return "purchase"; if(x.icon==="📥") return "received"; return "staking"; }
   window.setHistFilter=function(f){ histFilter=f; document.querySelectorAll(".hist-filters button").forEach(b=>b.classList.toggle("act",b.dataset.f===f)); renderHist(); };
   function renderHist(){
     const el=document.getElementById("hist-list"); if(!el) return;
     if(histFilter==="withdraw"){ renderWithdrawHistory(); return; }
     if(!CS) return;
     const h=(CS.hist||[]).filter(x=>histFilter==="all"||histCat(x)===histFilter);
-    if(!h.length){ el.innerHTML='<div class="muted">No transactions in this category yet.</div>'; return; }
+    if(!h.length){ el.innerHTML='<div class="muted">'+(histFilter==="received"?"No YAGENT received from members yet.":"No transactions in this category yet.")+'</div>'; return; }
     el.innerHTML=h.map(x=>{ const d=new Date(x.t);
       const when=d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" · "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"});
-      return '<div class="hist-row"><div class="hist-ico">'+x.icon+'</div><div class="hist-mid"><div class="hist-label">'+x.label+'</div><div class="hist-time">'+when+'</div></div><div class="hist-amt">'+x.amount+'</div></div>'; }).join("");
+      const received=histCat(x)==="received";
+      // Amount already shows on the right; shorten so the sender @username
+      // stays visible instead of being cut off by the label ellipsis.
+      let label=x.label;
+      if(received){ const m=/^Received [\d,]+ YAGENT from (.+)$/.exec(label||""); if(m) label="Received from "+m[1]; }
+      return '<div class="hist-row"><div class="hist-ico">'+escHist(received?"📥":x.icon)+'</div><div class="hist-mid"><div class="hist-label"'+(received?' style="white-space:normal;overflow-wrap:anywhere"':'')+'>'+escHist(label)+'</div><div class="hist-time">'+when+'</div></div><div class="hist-amt">'+escHist(x.amount)+'</div></div>'; }).join("");
   }
+  // hist-render-end
   // withdraw-history-start
   function parseWithdrawHistory(raw){
     if(!raw || raw.length>6000) return [];

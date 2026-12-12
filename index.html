@@ -31,8 +31,8 @@
   .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#16a34a;margin-right:5px;animation:pulse 1.6s infinite}
   @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
   .bell{margin-left:auto;width:48px;height:48px;border-radius:14px;border:1px solid #f59e0b;background:#ffffffcc;display:flex;align-items:center;justify-content:center;font-size:20px}
-  .toggle{display:flex;background:linear-gradient(180deg,#fde047,#facc15);border:1px solid #eab308;border-radius:999px;padding:6px;margin:0 auto 18px;max-width:340px;backdrop-filter:blur(8px)}
-  .toggle button{flex:1;border:0;background:transparent;color:#92400e;font-weight:700;font-size:15px;padding:10px;border-radius:999px}
+  .toggle{display:flex;background:linear-gradient(180deg,#fde047,#facc15);border:1px solid #eab308;border-radius:999px;padding:6px;margin:0 auto 18px;max-width:480px;backdrop-filter:blur(8px)}
+  .toggle button{flex:1;min-width:0;border:0;background:transparent;color:#92400e;font-weight:700;font-size:14px;padding:10px 6px;border-radius:999px;white-space:nowrap}
   .toggle button.act{background:linear-gradient(90deg,#f59e0b,#f97316);color:#fff;box-shadow:0 4px 14px #f9731655}
   .card{background:linear-gradient(160deg,#ffffffe6,#fff7cce6);color:#1f2937;border:1px solid #f59e0b55;border-radius:26px;padding:20px;margin-bottom:14px;backdrop-filter:blur(10px);box-shadow:0 10px 30px #00000066}
   .bal-card{background:linear-gradient(135deg,#3b2a00,#7c4a03 45%,#b45309);color:#fff;position:relative;overflow:hidden;border:none;box-shadow:0 16px 34px #92400e66}
@@ -91,7 +91,7 @@
   .asset:last-child{border-bottom:0}
   .a-ico{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;font-weight:900;font-size:14px;margin-right:10px;color:#3f2d00}
   .a-ico img{width:100%;height:100%;object-fit:contain}
-  .nav{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));background:linear-gradient(180deg,#fde047,#facc15);border:1px solid #eab308;border-radius:24px;display:grid;grid-template-columns:repeat(6,1fr);padding:8px 6px;backdrop-filter:blur(12px);box-shadow:0 12px 30px #00000066}
+  .nav{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));background:linear-gradient(180deg,#fde047,#facc15);border:1px solid #eab308;border-radius:24px;display:grid;grid-template-columns:repeat(5,1fr);padding:8px 6px;backdrop-filter:blur(12px);box-shadow:0 12px 30px #00000066}
   .nav button{background:transparent;border:0;color:#92400e;font-size:12px;font-weight:700;padding:8px 2px;border-radius:16px}
   .nav button span{display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin:0 auto 3px;border-radius:15px;background:#fef3c7;color:#92400e;transition:all .2s}
   .nav button span svg{width:23px;height:23px}
@@ -375,8 +375,8 @@
     .welcome{font-size:16px}
     .uname{font-size:34px}
     .badge{font-size:13px;padding:5px 14px}
-    .toggle{max-width:440px;margin-bottom:24px;padding:7px}
-    .toggle button{font-size:17px;padding:12px}
+    .toggle{max-width:640px;margin-bottom:24px;padding:7px}
+    .toggle button{font-size:17px;padding:12px 8px}
     .tg-banner{padding:20px 24px;font-size:16px;border-radius:22px;margin-bottom:20px}
     .view.on{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
     .view.on>*{min-width:0}
@@ -401,16 +401,16 @@
     .nav button span{width:50px;height:50px;border-radius:17px}
     .toast{bottom:132px}
   }
-  /* Agent ID menu + card (7 bottom-nav menus, no horizontal overflow) */
-  .nav{grid-template-columns:repeat(7,1fr);padding:8px 4px}
-  .nav button{font-size:10px;padding:7px 0;white-space:nowrap;letter-spacing:-.2px;min-width:0}
-  .nav button span{width:40px;height:40px;border-radius:14px}
-  .nav button span svg{width:21px;height:21px}
+  /* Agent ID + Mining live in the top toggle; 5 bottom-nav menus */
+  .nav{grid-template-columns:repeat(5,1fr);padding:8px 4px}
+  .nav button{font-size:11.5px;padding:7px 0;white-space:nowrap;letter-spacing:-.2px;min-width:0}
+  .nav button span{width:44px;height:44px;border-radius:14px}
+  .nav button span svg{width:22px;height:22px}
   @media (max-width:359px){
     .nav{left:6px;right:6px;padding:7px 2px}
-    .nav button{font-size:9.5px}
-    .nav button span{width:36px;height:36px;border-radius:12px}
-    .nav button span svg{width:19px;height:19px}
+    .nav button{font-size:10.5px}
+    .nav button span{width:40px;height:40px;border-radius:12px}
+    .nav button span svg{width:20px;height:20px}
   }
   #agent-card{width:100%;height:auto;display:block;border-radius:20px;box-shadow:0 18px 40px #00000088,0 0 0 1px #38bdf866}
   .agent-locked{border:1px dashed #38bdf8;border-radius:20px;padding:34px 20px;text-align:center;background:radial-gradient(300px 160px at 90% -10%,#0ea5e944,transparent 60%),linear-gradient(135deg,#020617,#0f172a 60%,#1e1b4b);color:#e0f2fe}
@@ -594,7 +594,7 @@
       <div class="badges"><span class="badge">Telegram</span><span class="badge on" id="badge-status"><span class="dot"></span>Active</span></div>
     </div>
   </div>
-  <div class="toggle rise d1"><button class="act" id="yagentbtn" onclick="go('home')">YAGENT</button><button id="nftbtn" onclick="go('nfts')">NFTs</button></div>
+  <div class="toggle rise d1"><button class="act" id="yagentbtn" onclick="go('home')">YAGENT</button><button id="nftbtn" onclick="go('nfts')">NFTs</button><button id="agentbtn" onclick="go('agentid')">Agent ID</button><button id="miningbtn" onclick="go('mining')">Mining</button></div>
   <div class="tg-banner" id="tg-banner">Log in with Telegram to load your YAGENT balance and rewards on the web.<div id="tg-login-widget" style="margin-top:12px;display:flex;justify-content:center"></div><div style="margin-top:10px;font-size:12px">or open the mini app from <a href="https://t.me/theagentyoubot">@theagentyoubot</a></div></div>
 
   <section class="view on" id="v-home">
@@ -986,9 +986,7 @@
   <nav class="nav">
     <button class="act" data-v="home" onclick="go('home')"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22v-8h6v8"/></svg></span>Home</button>
     <button data-v="assets" onclick="go('assets')"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg></span>Assets</button>
-    <button data-v="mining" onclick="go('mining')"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20"/><path d="m12 21-4-12 2.5-6"/><path d="m12 21 4-12-2.5-6"/></svg></span>Mining</button>
     <button data-v="staking" onclick="go('staking')"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1.6" fill="currentColor" stroke="none"/></svg></span>Staking</button>
-    <button data-v="agentid" onclick="go('agentid')"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="11" r="2"/><path d="M5.5 16.5c.6-1.4 1.5-2 2.5-2s1.9.6 2.5 2"/><line x1="14" y1="10" x2="19" y2="10"/><line x1="14" y1="14" x2="19" y2="14"/></svg></span>Agent ID</button>
     <button data-v="profile" onclick="go('profile')"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></span>Profile</button>
     <button data-v="age" onclick="go('age'); ageTabOpen();"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>Age</button>
   </nav>
@@ -1128,7 +1126,8 @@ function act(a){ if(IN_TG){ tg.sendData(JSON.stringify({action:a})); tg.close();
 function go(v){ document.querySelectorAll(".view").forEach(e=>e.classList.remove("on"));
   document.getElementById("v-"+v).classList.add("on");
   document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("act", b.dataset.v===v));
-  const yb=document.getElementById("yagentbtn"), nb=document.getElementById("nftbtn"); if(yb&&nb){ yb.classList.toggle("act", v!=="nfts"); nb.classList.toggle("act", v==="nfts"); }
+  const yb=document.getElementById("yagentbtn"), nb=document.getElementById("nftbtn"), ab=document.getElementById("agentbtn"), mb=document.getElementById("miningbtn");
+  if(yb&&nb&&ab&&mb){ yb.classList.toggle("act", v!=="nfts"&&v!=="agentid"&&v!=="mining"); nb.classList.toggle("act", v==="nfts"); ab.classList.toggle("act", v==="agentid"); mb.classList.toggle("act", v==="mining"); }
   window.scrollTo(0,0); }
 document.getElementById("bal").textContent = fmt(S.bal+S.st); { const bu=document.getElementById("bal-usdt"); if(bu) bu.textContent="≈ "+fmtUsdtEst(S.bal+S.st)+" USDT"; }
 document.getElementById("chip").textContent = S.st>0? "+"+S.daily.toFixed(2)+" YAGENT/day" : "+0.00% today";
@@ -1807,8 +1806,8 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   }
   /* The congratulations belong to the moment of creation: leaving the
      menu puts the banner away, so re-opening shows the calm card. */
-  document.querySelectorAll(".nav button").forEach(b=>{
-    if(b.dataset.v!=="agentid") b.addEventListener("click",()=>{
+  document.querySelectorAll(".nav button,#yagentbtn,#nftbtn,#miningbtn").forEach(b=>{
+    b.addEventListener("click",()=>{
       const box=document.getElementById("agent-celebration");
       if(box) box.classList.remove("on");
     });

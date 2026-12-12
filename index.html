@@ -513,9 +513,78 @@
     .agent-shine{display:none}
     #agent-tilt{transition:none}
   }
+  /* ===== YAGENT loading splash (shown on open, hides when ready) ===== */
+  #yagent-splash{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;overflow:hidden;background:radial-gradient(520px 380px at 85% -5%,#7c3aed66,transparent 60%),radial-gradient(460px 340px at -10% 35%,#0ea5e955,transparent 60%),radial-gradient(520px 420px at 50% 112%,#6d28d966,transparent 60%),linear-gradient(180deg,#2a145e,#1b0f3f 45%,#12082e);transition:opacity .45s ease}
+  #yagent-splash.splash-hide{opacity:0;pointer-events:none}
+  .splash-inner{text-align:center;max-width:86vw;transition:transform .45s ease,opacity .45s ease;animation:splashIn .55s cubic-bezier(.16,1.3,.3,1) both}
+  #yagent-splash.splash-hide .splash-inner{transform:scale(.94) translateY(10px);opacity:0}
+  @keyframes splashIn{from{opacity:0;transform:scale(.88) translateY(18px)}to{opacity:1;transform:none}}
+  .splash-logo-wrap{position:relative;width:min(176px,52vw);height:min(176px,52vw);margin:0 auto}
+  .splash-logo{position:absolute;inset:15%;width:70%;height:70%;object-fit:contain;filter:drop-shadow(0 0 22px #38bdf8aa) drop-shadow(0 14px 26px #00000088);animation:splashFloat 2.2s ease-in-out infinite}
+  @keyframes splashFloat{0%,100%{transform:translateY(0) scale(1) rotate(-2deg)}50%{transform:translateY(-10px) scale(1.05) rotate(2deg)}}
+  .splash-ring{position:absolute;border-radius:50%;pointer-events:none}
+  .splash-ring.r1{inset:0;border:2px solid transparent;border-top-color:#38bdf8;border-right-color:#a78bfa;animation:splashSpin 1.6s linear infinite;filter:drop-shadow(0 0 8px #38bdf888)}
+  .splash-ring.r2{inset:7%;border:2px dashed #c4b5fd66;animation:splashSpinRev 7s linear infinite}
+  @keyframes splashSpin{to{transform:rotate(360deg)}}
+  @keyframes splashSpinRev{to{transform:rotate(-360deg)}}
+  .splash-orbit{position:absolute;inset:-2%;animation:splashSpin 2.8s linear infinite;pointer-events:none}
+  .splash-orbit i{position:absolute;top:0;left:50%;width:11px;height:11px;margin-left:-5px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#fde047 60%,#f59e0b);box-shadow:0 0 14px #facc15cc}
+  .splash-glow{position:absolute;inset:22%;border-radius:50%;background:radial-gradient(circle,#38bdf855,#7c3aed33 55%,transparent 72%);animation:splashPulse 2.2s ease-in-out infinite;pointer-events:none}
+  @keyframes splashPulse{0%,100%{opacity:.55;transform:scale(.92)}50%{opacity:1;transform:scale(1.12)}}
+  .splash-word{margin-top:22px;font-size:clamp(34px,10vw,46px);font-weight:900;letter-spacing:.14em;line-height:1;background:linear-gradient(90deg,#7dd3fc,#c4b5fd,#f0abfc);-webkit-background-clip:text;background-clip:text;color:transparent;animation:splashWord 2.2s ease-in-out infinite}
+  @keyframes splashWord{0%,100%{opacity:.82;transform:translateY(0)}50%{opacity:1;transform:translateY(-2px)}}
+  .splash-sub{margin-top:10px;color:#c4b5fd;font-size:14px;font-weight:700;letter-spacing:.04em}
+  .splash-dots i{display:inline-block;font-style:normal;animation:splashDot 1.2s ease-in-out infinite}
+  .splash-dots i:nth-child(2){animation-delay:.15s}
+  .splash-dots i:nth-child(3){animation-delay:.3s}
+  @keyframes splashDot{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:1;transform:translateY(-4px)}}
+  .splash-bar{width:min(220px,64vw);height:8px;margin:20px auto 0;border-radius:999px;background:#ffffff1f;overflow:hidden;box-shadow:inset 0 1px 3px #00000066}
+  .splash-bar i{display:block;width:45%;height:100%;border-radius:999px;background:linear-gradient(90deg,#38bdf8,#a78bfa,#f0abfc);box-shadow:0 0 14px #a78bfacc;animation:splashBar 1.25s ease-in-out infinite}
+  @keyframes splashBar{0%{transform:translateX(-110%)}55%{transform:translateX(95%)}100%{transform:translateX(240%)}}
+  @media (prefers-reduced-motion:reduce){
+    #yagent-splash,.splash-inner{transition:none}
+    .splash-inner,.splash-logo,.splash-ring,.splash-orbit,.splash-glow,.splash-word,.splash-dots i,.splash-bar i{animation:none!important}
+    .splash-bar i{width:100%;opacity:.75}
+  }
 </style>
 </head>
 <body>
+  <div id="yagent-splash" role="status" aria-label="Loading YAGENT">
+    <div class="splash-inner">
+      <div class="splash-logo-wrap"><span class="splash-glow"></span><span class="splash-ring r1"></span><span class="splash-ring r2"></span><span class="splash-orbit"><i></i></span><img class="splash-logo" src="yagent-logo.png" alt="YAGENT"></div>
+      <div class="splash-word">YAGENT</div>
+      <div class="splash-sub">Loading your rewards<span class="splash-dots"><i>.</i><i>.</i><i>.</i></span></div>
+      <div class="splash-bar"><i></i></div>
+    </div>
+  </div>
+  <script>
+  // splash-start
+  (function(){
+    var MIN_MS=900, MAX_MS=2800, start=Date.now(), hidden=false, ready=false;
+    function hide(){
+      if(hidden) return; hidden=true;
+      var el=document.getElementById("yagent-splash");
+      if(!el) return;
+      el.classList.add("splash-hide");
+      el.setAttribute("aria-hidden","true");
+      setTimeout(function(){
+        if(el.parentNode) el.parentNode.removeChild(el);
+        else if(el.remove) el.remove();
+      },480);
+    }
+    /* Called by the app once the initial render/state load settles.
+       Keeps a short minimum display so the animation is seen, but never
+       delays a ready app beyond it. */
+    window.yagentSplashReady=function(){
+      if(ready||hidden) return; ready=true;
+      setTimeout(hide,Math.max(0,MIN_MS-(Date.now()-start)));
+    };
+    /* Hard fallback: slow or failed ledger/network can never trap the
+       user behind the splash. */
+    setTimeout(hide,MAX_MS);
+  })();
+  // splash-end
+  </script>
   <div class="bg"></div><div class="orb a"></div><div class="orb b"></div>
   <div class="head rise">
     <div class="avatar" id="avatar">A</div>
@@ -1356,6 +1425,15 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   function save(){ store.set("state_v1", JSON.stringify(CS)); }
   function addHist(icon,label,amount,cat){ if(!CS) return; CS.hist=CS.hist||[]; CS.hist.unshift({t:Date.now(),icon:icon,label:label,amount:amount,cat:cat||""}); if(CS.hist.length>50) CS.hist.length=50; }
   // hist-render-start
+  /* Display limit only: every Transaction History filter shows the 5 most
+     recent transactions. Stored history (CS.hist, capped at 50) is NOT
+     trimmed — Received dedupe keys live there. */
+  const HIST_DISPLAY_LIMIT=5;
+  function latestHistRows(rows,getTime){
+    return rows.map((x,i)=>({x:x,i:i}))
+      .sort((a,b)=>((Number(getTime(b.x))||0)-(Number(getTime(a.x))||0))||(a.i-b.i))
+      .slice(0,HIST_DISPLAY_LIMIT).map(e=>e.x);
+  }
   let histFilter="all";
   function escHist(s){ return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;"); }
   function histCat(x){ if(isReceivedHist(x)) return "received"; if(x.cat) return x.cat; if(x.icon==="⛏️") return "mining"; if(x.icon==="🎴") return "nft"; if(x.icon==="🛒") return "purchase"; if(x.icon==="📥") return "received"; return "staking"; }
@@ -1364,7 +1442,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     const el=document.getElementById("hist-list"); if(!el) return;
     if(histFilter==="withdraw"){ renderWithdrawHistory(); return; }
     if(!CS) return;
-    const h=(CS.hist||[]).filter(x=>histFilter==="all"||histCat(x)===histFilter);
+    const h=latestHistRows((CS.hist||[]).filter(x=>histFilter==="all"||histCat(x)===histFilter),x=>x.t);
     if(!h.length){ el.innerHTML='<div class="muted">'+(histFilter==="received"?"No YAGENT received from members yet.":"No transactions in this category yet.")+'</div>'; return; }
     el.innerHTML=h.map(x=>{ const d=new Date(x.t);
       const when=d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" · "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"});
@@ -1404,9 +1482,10 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     const url=explorerUrl(hash); if(!url) return;
     if(tg && tg.openLink) tg.openLink(url); else window.open(url,"_blank");
   };
+  // withdraw-render-start
   function renderWithdrawHistory(){
     const el=document.getElementById("hist-list"); if(!el) return;
-    const rows=parseWithdrawHistory(q.get("whist")||"");
+    const rows=latestHistRows(parseWithdrawHistory(q.get("whist")||""),e=>e[3]);
     if(!rows.length){ el.innerHTML='<div class="muted">No withdrawals yet.</div>'; return; }
     el.innerHTML=rows.map(e=>{
       const amount=e[0], wallet=e[1], code=e[2], created=e[3], hash=(e[5]||"").toLowerCase();
@@ -1423,6 +1502,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       return html+'</div>';
     }).join("");
   }
+  // withdraw-render-end
   /* ===== Agent ID card =====
      The card is one canvas: what the user sees is exactly the PNG they
      download or share. The number comes only from the server ledger
@@ -2716,6 +2796,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       if (LOGGED_IN){ const b=document.getElementById("tg-banner");
         if(b){ b.style.display="block";
           b.innerHTML="Balance failed to load: "+(e&&e.message?e.message:e)+"<br>Please screenshot this message."; } } }
+    finally{ if(window.yagentSplashReady) window.yagentSplashReady(); }
   });
 })();
 </script>

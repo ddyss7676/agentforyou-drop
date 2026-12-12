@@ -160,14 +160,37 @@ test("spin eligibility and RNG bounds",async()=>{
   assert.deepEqual(T.spinPrize(0),[0,50000]);
   assert.deepEqual(T.spinPrize(0.85),[2,2000000]);
 });
+test("mining collect minimum 10,000",async()=>{
+  const db=setup(); await call("state");
+  db.user.last_mining_collect=NOW-17279; // floor = 9,999 YAGENT at 50,000/day
+  assert.equal(Math.floor(T.miningAccrued(db.user,NOW)),9999);
+  const balBefore=db.user.balance, clockBefore=db.user.last_mining_collect;
+  await assert.rejects(()=>call("mining_collect"),/10,000/);
+  assert.equal(db.user.balance,balBefore,"rejected collect changes no balance");
+  assert.equal(db.user.last_mining_collect,clockBefore,"rejected collect keeps accrual clock");
+  db.user.last_mining_collect=NOW-17280; // exactly 10,000 YAGENT
+  const m=await call("mining_collect");
+  assert.equal(m.result.amount,10000);
+  // accrual below the minimum stays intact and can be claimed once it reaches the minimum
+  db.user.last_mining_collect=NOW-86400;
+  const m2=await call("mining_collect");
+  assert.equal(m2.result.amount,50000);
+});
 test("staking math and stake/collect",async()=>{
   const db=setup(); await call("state"); db.user.balance=10000000;
   await call("stake",{amount:5000000});
   assert.equal(db.user.staked,5000000);
   db.user.last_stake_collect=NOW-86400;
   assert.equal(Math.floor(T.stakeAccrued(db.user,NOW)),5000); // Silver 0.10%/day
+  // New rule: profit below 10,000 cannot be collected; accrual stays intact.
+  const balBefore=db.user.balance, clockBefore=db.user.last_stake_collect;
+  await assert.rejects(()=>call("stake_collect"),/10,000/);
+  assert.equal(db.user.balance,balBefore,"rejected collect changes no balance");
+  assert.equal(db.user.last_stake_collect,clockBefore,"rejected collect keeps accrual clock");
+  assert.equal(db.user.staked,5000000,"rejected collect keeps stake");
+  db.user.last_stake_collect=NOW-2*86400; // exactly 10,000 YAGENT profit
   const c=await call("stake_collect");
-  assert.equal(c.result.amount,5000);
+  assert.equal(c.result.amount,10000);
 });
 test("payment verification rejection and NFT free draw/burn",async()=>{
   setup({random:0});

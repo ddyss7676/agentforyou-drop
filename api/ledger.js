@@ -8,6 +8,7 @@ const WELCOME = 2000000;
 const REF_BONUS = 500000;
 const CHANNEL = process.env.REQUIRED_CHANNEL || "@yagentcoin";
 const MIN_WITHDRAW = 10000000;
+const MIN_COLLECT = 10000;
 const RESERVATION_TTL = 3600;
 /* Claim-signer public key (same keypair the bot signs withdraw claims with).
    The bot signs migration / internal-credit / reservation-consume payloads
@@ -590,9 +591,9 @@ async function handle(body) {
       message=`🎉 Age reward ${amount.toLocaleString("en-US")} YAGENT added!`;
     } else if (action==="mining_collect") {
       amount=Math.floor(miningAccrued(u,now));
-      if (amount<1) throw httpErr(409,"below_minimum","Mined amount is still below 1 YAGENT. Keep mining!");
+      if (amount<MIN_COLLECT) throw httpErr(409,"below_minimum",`Mining collect is available at ${MIN_COLLECT.toLocaleString("en-US")} YAGENT. You have mined ${amount.toLocaleString("en-US")} YAGENT so far — keep mining!`);
       await upd("UPDATE ledger_users SET balance=balance+$2,last_mining_collect=$3 WHERE telegram_id=$1",[uid,amount,now]);
-      result={amount}; message=`⛏️ Mining collected: +${amount.toLocaleString("en-US")} YAGENT`;
+      result={amount,minimum:MIN_COLLECT}; message=`⛏️ Mining collected: +${amount.toLocaleString("en-US")} YAGENT`;
     } else if (action==="tap") {
       const count=Number(body.count);
       if (!Number.isInteger(count)||count<1||count>1000) throw httpErr(400,"bad_tap_count","Invalid tap batch.");
@@ -625,9 +626,9 @@ async function handle(body) {
       message=`🔒 ${amt.toLocaleString("en-US")} YAGENT staked for 30 days.`;
     } else if (action==="stake_collect") {
       amount=Math.floor(stakeAccrued(u,now));
-      if (amount<1) throw httpErr(409,"below_minimum","Profit is still below 1 YAGENT. Minimum collect is 1 YAGENT.");
+      if (amount<MIN_COLLECT) throw httpErr(409,"below_minimum",`Staking profit collect is available at ${MIN_COLLECT.toLocaleString("en-US")} YAGENT. You have earned ${amount.toLocaleString("en-US")} YAGENT so far — keep staking!`);
       await upd("UPDATE ledger_users SET balance=balance+$2,last_stake_collect=$3 WHERE telegram_id=$1",[uid,amount,now]);
-      result={amount}; message=`✅ Profit ${amount.toLocaleString("en-US")} YAGENT added.`;
+      result={amount,minimum:MIN_COLLECT}; message=`✅ Profit ${amount.toLocaleString("en-US")} YAGENT added.`;
     } else if (action==="unstake") {
       const st=Number(u.staked||0);
       if (!st || now < Number(u.stake_started||0)+30*86400) throw httpErr(409,"not_matured","No matured staking yet.");

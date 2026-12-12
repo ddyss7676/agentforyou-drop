@@ -603,7 +603,8 @@
       <input class="swap-in" id="stake-amt" type="number" min="0" placeholder="0">
       <div class="chips"><button onclick="stakePct(25)">25%</button><button onclick="stakePct(50)">50%</button><button onclick="stakePct(75)">75%</button><button onclick="stakePct(100)">Max</button></div>
       <button class="btn" onclick="stakeAmt()">Stake YAGENT</button>
-      <button class="btn ghost" onclick="act('collect')">Collect profit</button>
+      <button class="btn ghost" id="stake-collect-btn" onclick="act('collect')">Collect profit</button>
+      <div class="muted" id="stake-collect-hint" style="text-align:center;margin-top:6px;font-size:12px">Collect available at 10,000 YAGENT</div>
       <button class="btn ghost" onclick="act('unstake')">Unstake matured</button>
     </div>
   </section>
@@ -621,7 +622,8 @@
       </div>
       <div class="bar"><i id="m-prog-bar" style="width:0%"></i></div>
       <div class="muted mine-note">Global mining across all users · max 100B YAGENT</div>
-      <button class="btn" onclick="mineCollect()">Collect mined YAGENT</button>
+      <button class="btn" id="mine-collect-btn" onclick="mineCollect()">Collect mined YAGENT</button>
+      <div class="muted" id="mine-collect-hint" style="text-align:center;margin-top:8px;font-size:12px">Collect available at 10,000 YAGENT</div>
     </div>
     <div class="card">
       <div class="buy-title"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg>Buy Hash Power</div>
@@ -632,7 +634,7 @@
         <div class="pack"><div class="hp">500 GH/s</div><span class="bonus">+50% BONUS</span><div class="earn">+35,000,000 YAGENT/day</div><div class="muted meta">750 GH/s effective · Active 15 days</div><button class="btn" onclick="buyHash(500)">Buy · 25 GRAM</button></div>
         <div class="pack wide"><div class="hp">1000 GH/s</div><span class="bonus">+50% BONUS</span><div class="earn">+75,000,000 YAGENT/day</div><div class="muted meta">1500 GH/s effective · Active 30 days</div><button class="btn" onclick="buyHash(1000)">Buy · 50 GRAM</button></div>
       </div>
-      <div class="muted buy-note">Price: 0.05 GRAM per GH/s · Buy 5 GRAM or more and get +50% bonus hash power.<br>Earnings run automatically, collect anytime.</div>
+      <div class="muted buy-note">Price: 0.05 GRAM per GH/s · Buy 5 GRAM or more and get +50% bonus hash power.<br>Earnings run automatically. Collect once you have mined 10,000 YAGENT.</div>
     </div>
   </section>
   <section class="view" id="v-nfts">
@@ -1157,6 +1159,15 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   function earnRate(){ if(!CS) return 50000; return CS.earn_rate||50000; }
   function hashNow(){ if(!CS) return 1; return CS.hash||1; }
   function mineAccrued(){ if(!CS) return 0; const start=CS.mine_last||nowS(); return earnRate()*Math.max(0,nowS()-start)/86400; }
+  const MIN_COLLECT=10000;
+  function renderCollectButtons(){
+    const ma=Math.floor(mineAccrued()), mb=document.getElementById("mine-collect-btn"), mh=document.getElementById("mine-collect-hint");
+    if(mb){ const ok=ma>=MIN_COLLECT; mb.disabled=!ok; mb.style.opacity=ok?1:.55;
+      if(mh) mh.textContent = ok ? "Ready to collect: "+fmt(ma)+" YAGENT" : "Collect available at 10,000 YAGENT · "+fmt(ma)+" / 10,000"; }
+    const sa=Math.floor(accrued()), sb=document.getElementById("stake-collect-btn"), sh=document.getElementById("stake-collect-hint");
+    if(sb){ const ok=!!CS.st && sa>=MIN_COLLECT; sb.disabled=!ok; sb.style.opacity=ok?1:.55;
+      if(sh) sh.textContent = !CS.st ? "Stake YAGENT to start earning profit." : ok ? "Ready to collect: "+fmt(sa)+" YAGENT" : "Collect available at 10,000 YAGENT · "+fmt(sa)+" / 10,000"; }
+  }
   function paintMineProgress(){ const t=document.getElementById("m-prog-txt"), b=document.getElementById("m-prog-bar"); if(!t||!b) return; const total=Math.min(MINE_CAP,(S.gmined||0)+(Date.now()-G_T0)/1000*Math.max(1,S.uc||1)*50000/86400); const pct=total/MINE_CAP*100; t.textContent=pct.toFixed(4)+"%"; b.style.width=Math.min(100,pct)+"%"; }
   function save(){ store.set("state_v1", JSON.stringify(CS)); }
   function addHist(icon,label,amount,cat){ if(!CS) return; CS.hist=CS.hist||[]; CS.hist.unshift({t:Date.now(),icon:icon,label:label,amount:amount,cat:cat||""}); if(CS.hist.length>50) CS.hist.length=50; }
@@ -1719,12 +1730,14 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     document.getElementById("m-daily").textContent = fmt(earnRate())+" YAGENT/day";
     renderNFTs(); renderHist(); paintAgentCard();
     document.getElementById("m-acc").textContent = mineAccrued().toFixed(2)+" YAGENT";
+    renderCollectButtons();
     paintMineProgress();
   }
   setInterval(()=>{
     if(!CS) return;
     if (CS.st){ const e=document.getElementById("s-acc"); if(e) e.textContent = accrued().toFixed(2)+" YAGENT"; }
     const m=document.getElementById("m-acc"); if(m) m.textContent = mineAccrued().toFixed(2)+" YAGENT"; paintMineProgress();
+    renderCollectButtons();
   }, 200);
   window.act = async function(a){
     if(!CS) return;
@@ -1733,7 +1746,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       if(a==="claim"){ const d=await ledger("welcome"); addHist("🎁","Welcome bonus","+2,000,000 YAGENT","staking"); save(); render(); toast(d.message); }
       else if(a==="claim_age"){ const d=await ledger("age"); addHist("🎂","Telegram age reward","+"+fmt(d.result.amount)+" YAGENT","staking"); save(); render(); successPop("Age Reward Claimed!", "+"+fmt(d.result.amount)+" YAGENT added! · Balance: "+fmt(CS.bal)+" YAGENT"); }
       else if(a==="stake_all"){ if(CS.bal<1){toast("Your balance is empty, nothing to stake yet.");return;} const amt=CS.bal; await ledger("stake",{amount:amt}); addHist("🔒","Staked",fmt(amt)+" YAGENT","staking"); save(); render(); successPop("Staking Success!", fmt(amt)+" YAGENT staked for 30 days"); }
-      else if(a==="collect"){ const d=await ledger("stake_collect"); addHist("💰","Staking profit collected","+"+fmt(d.result.amount)+" YAGENT","staking"); save(); render(); successPop("Profit Collected!", "+"+fmt(d.result.amount)+" YAGENT added to your balance"); }
+      else if(a==="collect"){ if(Math.floor(accrued())<MIN_COLLECT){ toast("Collect available at 10,000 YAGENT. You have earned "+fmt(Math.floor(accrued()))+" YAGENT profit so far."); return; } const d=await ledger("stake_collect"); addHist("💰","Staking profit collected","+"+fmt(d.result.amount)+" YAGENT","staking"); save(); render(); successPop("Profit Collected!", "+"+fmt(d.result.amount)+" YAGENT added to your balance"); }
       else if(a==="unstake"){ const d=await ledger("unstake"); addHist("🔓","Unstaked",fmt(d.result.amount)+" YAGENT","staking"); save(); render(); toast(d.message); }
     }catch(e){}
   };
@@ -1786,6 +1799,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   };
   window.mineCollect = async function(){
     if(!CS) return;
+    if(Math.floor(mineAccrued())<MIN_COLLECT){ toast("Collect available at 10,000 YAGENT. You have mined "+fmt(Math.floor(mineAccrued()))+" YAGENT so far."); return; }
     try{ const d=await ledger("mining_collect"); addHist("⛏️","Mining collected","+"+fmt(d.result.amount)+" YAGENT","mining"); save(); render(); successPop("Mining Collected!", "+"+fmt(d.result.amount)+" YAGENT added to your balance"); }catch(e){}
   };
   const JETTON_MASTER = "EQDBFN--g9q7DbMAtg7vkUKnkMDXXKR8RRjr8PSXv8SU4TeN"; // YAGENT Jetton master address on TON — fill in after creating the Jetton at minter.ton.org

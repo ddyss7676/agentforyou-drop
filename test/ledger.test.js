@@ -19,7 +19,7 @@ class FakeClient{
   release(){}
   async query(sql,params=[]){
     const d=this.db;
-    if(/CREATE TABLE|CREATE SEQUENCE|ALTER TABLE|CREATE UNIQUE INDEX|BEGIN|COMMIT|ROLLBACK/.test(sql)) return {rows:[],rowCount:0};
+    if(/CREATE TABLE|CREATE SEQUENCE|ALTER TABLE|CREATE (UNIQUE )?INDEX|BEGIN|COMMIT|ROLLBACK/.test(sql)) return {rows:[],rowCount:0};
     if(sql.includes("SELECT telegram_id FROM ledger_users WHERE agent_no IS NULL"))
       return {rows:(d.user&&!d.user.agent_no)?[{telegram_id:d.user.telegram_id}]:[]};
     if(sql.includes("SELECT") && sql.includes("accrual_cap_migrated = FALSE"))

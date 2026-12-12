@@ -28,7 +28,7 @@ class FakeClient{
   release(){}
   async query(sql,params=[]){
     const d=this.db;
-    if(/CREATE TABLE|CREATE SEQUENCE|ALTER TABLE|CREATE UNIQUE INDEX|BEGIN|COMMIT|ROLLBACK/.test(sql))
+    if(/CREATE TABLE|CREATE SEQUENCE|ALTER TABLE|CREATE (UNIQUE )?INDEX|BEGIN|COMMIT|ROLLBACK/.test(sql))
       return {rows:[],rowCount:0};
     if(sql.includes("SELECT telegram_id FROM ledger_users WHERE agent_no IS NULL"))
       return {rows:[...d.users.values()].filter(u=>!u.agent_no)

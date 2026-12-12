@@ -179,6 +179,22 @@ async function ensureSchema(client) {
       code TEXT UNIQUE NOT NULL,
       png BYTEA NOT NULL,
       updated_at BIGINT NOT NULL)`);
+    /* Per-user history indexes (load test 2026-12-12): without these,
+       fetchHistory seq-scans ledger_entries / withdraw_reservations and
+       slows down for everyone as the tables grow. (telegram_id, type,
+       id DESC) serves both history queries: the tap query reads its own
+       type slice newest-first, and the main query merges bounded slices
+       per type instead of scanning past thousands of tap rows.
+       (telegram_id, created_at DESC, id DESC) serves withdraw history;
+       its telegram_id prefix also bounds the expired-reservation refund
+       scan to the user's own rows, so no separate status index is needed.
+       Plain CREATE INDEX (not CONCURRENTLY): tables are tiny today and
+       ensureSchema must stay transaction-safe; IF NOT EXISTS makes every
+       later cold start a no-op. */
+    await client.query(`CREATE INDEX IF NOT EXISTS ledger_entries_user_type_id_idx
+      ON ledger_entries(telegram_id, type, id DESC)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS withdraw_reservations_user_created_idx
+      ON withdraw_reservations(telegram_id, created_at DESC, id DESC)`);
   })();
   if (!deps.pool) schemaReady = run;
   return run;

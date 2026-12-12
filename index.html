@@ -418,6 +418,11 @@
   .agent-locked .lock-ico svg{width:30px;height:30px}
   .agent-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px}
   .agent-actions .btn{margin-top:10px}
+  .agent-actions .btn[disabled]{opacity:.55}
+  /* The save viewer image must accept a long-press: the global img rule
+     below disables pointer events and the touch callout, which would make
+     "press and hold to save" impossible in Telegram webviews. */
+  #agent-save-img{pointer-events:auto;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto;-webkit-user-drag:auto}
   .agent-shortcut{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid #38bdf8;cursor:pointer;background:radial-gradient(300px 150px at 95% -20%,#0ea5e955,transparent 60%),linear-gradient(135deg,#020617,#0f172a 60%,#1e1b4b);color:#e0f2fe;border-radius:26px;padding:18px 20px;margin-bottom:14px;box-shadow:0 14px 32px #0ea5e933;font-family:inherit}
   .agent-shortcut img{width:46px;height:46px;object-fit:contain;flex:none}
   .agent-shortcut .as-k{font-size:11px;font-weight:800;letter-spacing:.14em;color:#7dd3fc}
@@ -731,6 +736,23 @@
       <div class="agent-actions" id="agent-actions">
         <button class="btn btn-ico" id="agent-download" onclick="downloadAgentCard()" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Download</button>
         <button class="btn ghost btn-ico" id="agent-share" onclick="shareAgentCard()" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></svg> Share</button>
+      </div>
+      <!-- Save viewer: Telegram webviews ignore blob-URL anchor downloads,
+           so the reliable way to save the card there is long-pressing the
+           image itself. The viewer shows the real PNG (not a placeholder)
+           with that instruction, a "Try download" attempt and a copy-link
+           fallback. -->
+      <div class="modal" id="agent-save-modal" role="dialog" aria-modal="true" aria-labelledby="agent-save-title" onclick="if(event.target===this)closeAgentSaveViewer()">
+        <div class="modal-card">
+          <div style="font-size:18px;font-weight:800" id="agent-save-title">Save your card</div>
+          <img id="agent-save-img" alt="Your YAGENT Agent ID card" style="width:100%;border-radius:14px;margin-top:12px;display:block">
+          <div class="muted" style="font-size:13px;line-height:1.5;margin-top:10px">Press and hold the image, then choose <b>Save image</b> or <b>Download image</b>. It saves as a PNG.</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px">
+            <button class="btn" id="agent-save-try" onclick="agentSaveTryDownload()">Try download</button>
+            <button class="btn ghost" id="agent-save-copy" onclick="agentSaveCopyRef()">Copy referral link</button>
+          </div>
+          <button class="btn ghost" style="width:100%;margin-top:10px" onclick="closeAgentSaveViewer()">Close</button>
+        </div>
       </div>
     </div>
     <div class="card agent-username" id="agent-username-card" style="display:none">
@@ -1506,6 +1528,20 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   }
   window.YAGENT_AGENT_CARD={draw:drawAgentCard};
   let agentLogo=null, agentPhoto=null, agentPhotoSrc="", agentSig="", agentFontsDone=false;
+  /* Download/Share readiness: the buttons stay disabled until the card is
+     actually painted with its final assets (logo + photo resolved), so a
+     tap can never save an incomplete card. agentBusy guards double-taps. */
+  let agentLogoState="pending", agentPhotoState="none", agentCardReady=false, agentBusy=false;
+  let agentSaveUrl="";
+  function agentRefLink(){
+    return S.ref || (typeof OWN_ID!=="undefined" && OWN_ID ? "https://t.me/theagentyoubot?start=ref_"+OWN_ID : "https://t.me/theagentyoubot");
+  }
+  function setAgentButtons(){
+    const dl=document.getElementById("agent-download"), sh=document.getElementById("agent-share");
+    const on=!!(CS && CS.username && agentCardReady && !agentBusy);
+    if(dl) dl.disabled=!on;
+    if(sh) sh.disabled=!on;
+  }
   function agentUserInfo(){
     const u=window.TG_USER||WEB_USER||{};
     const custom=(CS&&CS.username)||"";
@@ -1682,7 +1718,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       /* Guest (or still loading): login invitation, no form, no card. */
       show(canvas,"none"); show(mystery,"none"); show(stage,"none");
       show(locked,"block"); show(form,"none"); show(actions,"none");
-      if(dl) dl.disabled=true; if(sh) sh.disabled=true;
+      setAgentButtons();
       if(shortcut) shortcut.textContent=LOGGED_IN?"Loading your card…":"Open your card";
       if(su) su.style.display="none";
       if(LOGGED_IN){
@@ -1700,7 +1736,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
         c.clearRect(0,0,canvas.width,canvas.height); agentSig=""; }
       show(canvas,"none"); show(mystery,"flex"); show(stage,"block");
       show(locked,"none"); show(form,"block"); show(actions,"none");
-      if(dl) dl.disabled=true; if(sh) sh.disabled=true;
+      setAgentButtons();
       if(shortcut) shortcut.textContent="Create your card";
       if(su) su.style.display="none";
       syncUsernameForm();
@@ -1712,25 +1748,28 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     const joined=CS.joined_at?new Date(CS.joined_at*1000)
       .toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"}):"";
     if(!agentLogo){
-      agentLogo=new Image();
-      agentLogo.onload=()=>{ agentSig=""; paintAgentCard(); };
+      agentLogo=new Image(); agentLogoState="pending";
+      agentLogo.onload=()=>{ agentLogoState="ok"; agentSig=""; paintAgentCard(); };
+      agentLogo.onerror=()=>{ agentLogoState="err"; agentSig=""; paintAgentCard(); };
       agentLogo.src="yagent-logo.png";
     }
     if(info.photo && agentPhotoSrc!==info.photo){
-      agentPhotoSrc=info.photo; agentPhoto=null;
+      agentPhotoSrc=info.photo; agentPhoto=null; agentPhotoState="pending";
       const img=new Image();
       /* CORS-clean photos only: a tainted canvas could not be downloaded,
          so anything Telegram does not serve with CORS falls back to initials. */
       img.crossOrigin="anonymous";
-      img.onload=()=>{ agentPhoto=img; agentSig=""; paintAgentCard(); };
-      img.onerror=()=>{ agentPhoto=null; };
+      img.onload=()=>{ agentPhoto=img; agentPhotoState="ok"; agentSig=""; paintAgentCard(); };
+      img.onerror=()=>{ agentPhoto=null; agentPhotoState="err"; agentSig=""; paintAgentCard(); };
       img.src=info.photo;
+    } else if(!info.photo){
+      agentPhotoState="none"; agentPhoto=null;
     }
     const sig=[CS.agent_id,info.name,info.username,tier,joined,ref,
       agentPhoto?"photo":"initials",agentLogo&&agentLogo.complete?"logo":""].join("|");
     show(canvas,"block"); show(mystery,"none"); show(stage,"block");
     show(locked,"none"); show(form,"none"); show(actions,"grid");
-    if(dl) dl.disabled=false; if(sh) sh.disabled=false;
+    setAgentButtons();
     if(shortcut) shortcut.textContent=CS.agent_id;
     if(su){ su.style.display="block"; su.textContent="@"+CS.username; }
     if(sig!==agentSig){
@@ -1744,43 +1783,193 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
         document.fonts.ready.then(()=>{ agentSig=""; paintAgentCard(); });
       }
     }
+    /* The card is ready to save/share only once the logo and the photo
+       have both resolved (loaded or fallen back to initials) and this
+       paint ran — never an incomplete card. */
+    agentCardReady=agentLogoState!=="pending" && agentPhotoState!=="pending";
+    setAgentButtons();
     if(agentCelebrationPending){
       agentCelebrationPending=false; // exactly once, at creation
       requestAnimationFrame(celebrateAgentCard);
     }
   }
-  function agentCardBlob(){
+  /* ===== Download / Share the Agent ID card =====
+     Why the old buttons were unreliable, and what changed:
+     - The old Download did a programmatic anchor click on a blob URL and
+       then toasted "downloaded" no matter what. Telegram webviews
+       (Android + iOS) ignore blob-URL anchor downloads, so users got a
+       success message and no file. Now: outside Telegram the anchor
+       download still runs, but inside Telegram the card opens in a
+       full-screen save viewer where a long-press on the image saves it —
+       the one gesture webviews reliably support.
+     - The old Share fell back to the same broken download and swallowed
+       its failure. Now the fallbacks are explicit and honest: Telegram
+       share sheet with the referral link, else copy the referral link,
+       else the save viewer. A cancelled share sheet is not an error.
+     - Buttons used to enable before the logo/photo had finished loading,
+       so an early tap could save an incomplete card. They now enable
+       only once the card is painted with its final assets.
+     - Double-taps are guarded by agentBusy; every failure shows an
+       honest error toast instead of a fake success. */
+  function agentFileName(){ return ((CS&&CS.agent_id)||"yagent").toLowerCase()+"-card.png"; }
+  function dataURLToBlob(du){
+    const parts=du.split(","), bin=atob(parts[1]), len=bin.length;
+    const arr=new Uint8Array(len);
+    for(let i=0;i<len;i++) arr[i]=bin.charCodeAt(i);
+    return new Blob([arr],{type:"image/png"});
+  }
+  function agentCardPng(){
     return new Promise((res,rej)=>{
       const canvas=document.getElementById("agent-card");
       if(!canvas||!CS||!CS.agent_id||!CS.username) return rej(new Error("no card"));
-      canvas.toBlob(b=>b?res(b):rej(new Error("render failed")),"image/png");
+      const finish=(blob)=>{
+        if(blob) return res({blob:blob,url:URL.createObjectURL(blob)});
+        try{
+          const du=canvas.toDataURL("image/png");
+          return res({blob:dataURLToBlob(du),url:du});
+        }catch(e){ return rej(e); }
+      };
+      try{
+        canvas.toBlob(b=>finish(b),"image/png");
+      }catch(e){
+        /* Tainted canvas (should not happen: photos are CORS-guarded and
+           the logo is same-origin) — redraw without the photo and retry
+           once, so the user still gets a card. */
+        try{
+          agentPhoto=null; agentPhotoState="err"; agentSig="";
+          paintAgentCard();
+          canvas.toBlob(b=>finish(b),"image/png");
+        }catch(e2){ rej(e2); }
+      }
     });
   }
-  window.downloadAgentCard=async function(){
+  function ensureAgentCardReady(){
+    if(agentCardReady) return Promise.resolve();
+    paintAgentCard();
+    return new Promise(res=>{
+      const t0=Date.now();
+      const tick=()=>{
+        paintAgentCard(); // re-checks the asset states; cheap while sig matches
+        if(agentCardReady || Date.now()-t0>3000) return res();
+        setTimeout(tick,100);
+      };
+      tick();
+    });
+  }
+  function tryAnchorDownload(blob,fname){
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement("a");
+    a.href=url; a.download=fname;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),10000);
+  }
+  function copyText(t){
+    if(!t) return Promise.resolve(false);
+    if(navigator.clipboard && navigator.clipboard.writeText)
+      return navigator.clipboard.writeText(t).then(()=>true).catch(()=>copyTextFallback(t));
+    return Promise.resolve(copyTextFallback(t));
+  }
+  function copyTextFallback(t){
     try{
-      const blob=await agentCardBlob();
-      const url=URL.createObjectURL(blob);
-      const a=document.createElement("a");
-      a.href=url; a.download=CS.agent_id.toLowerCase()+"-card.png";
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(()=>URL.revokeObjectURL(url),4000);
-      toast("Agent ID card downloaded");
-    }catch(e){ toast("Your Agent ID card is still loading"); }
+      const ta=document.createElement("textarea");
+      ta.value=t; ta.style.cssText="position:fixed;top:0;left:0;opacity:0";
+      document.body.appendChild(ta); ta.select();
+      const ok=document.execCommand("copy"); ta.remove(); return ok;
+    }catch(e){ return false; }
+  }
+  function openAgentSaveViewer(url){
+    const m=document.getElementById("agent-save-modal");
+    const img=document.getElementById("agent-save-img");
+    if(!m||!img) return;
+    if(agentSaveUrl && agentSaveUrl.indexOf("blob:")===0) URL.revokeObjectURL(agentSaveUrl);
+    agentSaveUrl=url||"";
+    img.src=agentSaveUrl;
+    m.classList.add("open");
+  }
+  window.closeAgentSaveViewer=function(){
+    const m=document.getElementById("agent-save-modal");
+    if(m) m.classList.remove("open");
+    if(agentSaveUrl && agentSaveUrl.indexOf("blob:")===0) URL.revokeObjectURL(agentSaveUrl);
+    agentSaveUrl="";
+  };
+  document.addEventListener("keydown",function(e){
+    if(e.key==="Escape"){
+      const m=document.getElementById("agent-save-modal");
+      if(m && m.classList.contains("open")) window.closeAgentSaveViewer();
+    }
+  });
+  window.agentSaveTryDownload=function(){
+    if(!CS||!CS.username) return;
+    agentCardPng().then(png=>{
+      tryAnchorDownload(png.blob,agentFileName());
+      if(png.url && png.url.indexOf("blob:")===0) setTimeout(()=>URL.revokeObjectURL(png.url),10000);
+      toast("If the download did not start, long-press the image to save it");
+    }).catch(()=>toastErr("Could not render your card. Try again in a moment."));
+  };
+  window.agentSaveCopyRef=async function(){
+    const ok=await copyText(agentRefLink());
+    if(ok) toast("Referral link copied");
+    else toastErr("Could not copy the link — long-press it in your profile instead.");
+  };
+  window.downloadAgentCard=async function(){
+    if(agentBusy) return;
+    if(!CS||!CS.username){ toastErr("Create your username first to get your card."); return; }
+    agentBusy=true; setAgentButtons();
+    try{
+      await ensureAgentCardReady();
+      const png=await agentCardPng();
+      if(IN_TG){
+        /* Anchor downloads are ignored by Telegram webviews: show the
+           image full-screen so a long-press saves it. */
+        openAgentSaveViewer(png.url);
+        toast("Long-press the image to save your card");
+      }else{
+        tryAnchorDownload(png.blob,agentFileName());
+        if(png.url && png.url.indexOf("blob:")===0) setTimeout(()=>URL.revokeObjectURL(png.url),10000);
+        toast("Downloading your Agent ID card…");
+      }
+    }catch(e){ toastErr("Could not render your card. Try again in a moment."); }
+    finally{ agentBusy=false; setAgentButtons(); }
   };
   window.shareAgentCard=async function(){
+    if(agentBusy) return;
+    if(!CS||!CS.username){ toastErr("Create your username first to get your card."); return; }
+    agentBusy=true; setAgentButtons();
     try{
-      const blob=await agentCardBlob();
-      const file=new File([blob],CS.agent_id.toLowerCase()+"-card.png",{type:"image/png"});
-      if(navigator.share && navigator.canShare && navigator.canShare({files:[file]})){
-        await navigator.share({files:[file],title:"My YAGENT Agent ID",
-          text:"I am "+CS.agent_id+" on YAGENT. Scan my card to join and claim your welcome bonus!"});
+      await ensureAgentCardReady();
+      const png=await agentCardPng();
+      const file=new File([png.blob],agentFileName(),{type:"image/png"});
+      let shared=false;
+      if(navigator.share && navigator.canShare){
+        try{
+          if(navigator.canShare({files:[file]})){
+            await navigator.share({files:[file],title:"My YAGENT Agent ID",
+              text:"I am "+CS.agent_id+" on YAGENT. Scan my card to join and claim your welcome bonus!"});
+            shared=true;
+          }
+        }catch(e){
+          if(e && e.name==="AbortError") return; // user closed the share sheet
+          /* Any other share failure falls through to the fallbacks below. */
+        }
+      }
+      if(shared) return;
+      if(IN_TG && tg){
+        /* No file sharing in this webview: share the referral link
+           through Telegram's own share sheet instead. */
+        const u="https://t.me/share/url?url="+encodeURIComponent(agentRefLink())+
+          "&text="+encodeURIComponent("I am "+CS.agent_id+" on YAGENT. Scan my card to join and claim your welcome bonus!");
+        tg.openTelegramLink(u);
+        toast("Sharing your referral link — save the card with Download");
         return;
       }
-      throw new Error("share unavailable");
+      const copied=await copyText(agentRefLink());
+      if(copied){ toast("Referral link copied — share it anywhere"); return; }
+      openAgentSaveViewer(png.url);
+      toast("Sharing is not supported here — long-press the image to save it");
     }catch(e){
-      if(e && e.name==="AbortError") return; // user closed the share sheet
-      /* Telegram webviews without file sharing: save the PNG instead. */
-      window.downloadAgentCard();
+      toastErr("Could not share your card. Try Download instead.");
+    }finally{
+      agentBusy=false; setAgentButtons();
     }
   };
   /* Stars + pointer tilt (screen only; reduced-motion turns tilt off) */

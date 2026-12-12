@@ -13,6 +13,7 @@ const MIN_STAKE = 4000000;
 const MIN_SEND = 10000000;
 const CARD_MAX_PNG_BYTES = 2000000;
 const RESERVATION_TTL = 3600;
+const WITHDRAW_WALLET_LOCK_SECONDS = 86400; // 24h withdraw lock after changing the saved address
 /* Claim-signer public key (same keypair the bot signs withdraw claims with).
    The bot signs migration / internal-credit / reservation-consume payloads
    with the matching private key; no extra shared secret is needed. */
@@ -121,6 +122,13 @@ async function ensureSchema(client) {
     await client.query(`ALTER TABLE ledger_users ADD COLUMN IF NOT EXISTS username TEXT`);
     await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS ledger_users_username_uidx
       ON ledger_users(lower(username)) WHERE username IS NOT NULL`);
+    /* Saved GRAM withdraw address: withdrawals may only go to this wallet.
+       Changing it locks withdrawals for 24 hours (withdraw_locked_until,
+       epoch seconds), so a hijacked account cannot instantly redirect a
+       withdraw. Existing users start with no saved address and must save
+       one in Profile before their next withdraw. */
+    await client.query(`ALTER TABLE ledger_users ADD COLUMN IF NOT EXISTS withdraw_wallet TEXT`);
+    await client.query(`ALTER TABLE ledger_users ADD COLUMN IF NOT EXISTS withdraw_locked_until BIGINT NOT NULL DEFAULT 0`);
     /* Hosted Agent ID card image: the PNG is rendered client-side (canvas),
        uploaded once per user, and served back as a real https URL from
        /api/card. Telegram Android webviews show no Save menu for blob:
@@ -235,6 +243,16 @@ function validWallet(addr) {
   for (let i=0;i<34;i++){ crc ^= raw[i]<<8;
     for (let j=0;j<8;j++) crc = (crc & 0x8000) ? ((crc<<1)^0x1021)&0xFFFF : (crc<<1)&0xFFFF; }
   return crc === ((raw[34]<<8)|raw[35]);
+}
+/* Raw account ("workchain:hex") behind a friendly UQ/EQ address, or null
+   when the address is invalid. UQ (non-bounceable) and EQ (bounceable)
+   forms of the same wallet decode to the same raw account, so address
+   comparisons must use this — never string equality. */
+function walletRaw(addr) {
+  if (!validWallet(addr)) return null;
+  const raw = Buffer.from(addr.replace(/-/g,"+").replace(/_/g,"/"),"base64");
+  let wc = raw[1]; if (wc > 127) wc -= 256;
+  return wc + ":" + raw.subarray(2,34).toString("hex");
 }
 function clampInt(v, lo, hi) {
   const n = Math.floor(Number(v));
@@ -352,6 +370,8 @@ function publicState(u, now) {
     mine_accrued:miningAccrued(u,now),
     stake_ts:Number(u.stake_started||0), last_collect:Number(u.last_stake_collect||0),
     agent_no:Number(u.agent_no||0), agent_id:agentIdOf(u), username:u.username||"",
+    withdraw_wallet:u.withdraw_wallet||"",
+    withdraw_locked_until:Number(u.withdraw_locked_until||0),
     joined_at:Number(u.created_at||0),
     server_time:now,
   };
@@ -506,9 +526,9 @@ async function handle(body) {
   }
   const uid=user.id;
   const idem=String((body&&body.idempotencyKey)||"");
-  /* Username reads/writes are profile settings, not ledger movements: no
-     idempotency entry is recorded for them. */
-  const plain=["state","username_check","set_username","transfer_preview","card_upload"].includes(action);
+  /* Username / saved-wallet reads/writes are profile settings, not ledger
+     movements: no idempotency entry is recorded for them. */
+  const plain=["state","username_check","set_username","set_withdraw_wallet","transfer_preview","card_upload"].includes(action);
   if (!plain && !/^[A-Za-z0-9_-]{8,128}$/.test(idem))
     throw httpErr(400,"bad_idempotency_key","Missing request key. Try again.");
   const client=await getPool().connect();
@@ -626,6 +646,57 @@ async function handle(body) {
       await reload();
       result={username:u.username||v.name,created:true};
       message=`🎉 Congratulations! Your Agent ID card is ready, @${result.username}.`;
+    } else if (action==="set_withdraw_wallet") {
+      /* Save the one GRAM address withdrawals may go to. First save and
+         re-saving the same account (UQ/EQ forms included) never lock.
+         Changing to a different account locks withdrawals for 24 hours
+         and cancels + refunds every still-pending reservation, so no
+         earlier withdraw can still pay the old address. */
+      const wallet=String(body.wallet||"").trim();
+      const newRaw=walletRaw(wallet);
+      if (!newRaw)
+        throw httpErr(400,"bad_wallet","Enter a valid UQ/EQ GRAM address.");
+      const saved=String(u.withdraw_wallet||"");
+      const savedRaw=saved?walletRaw(saved):null;
+      let lockedUntil=Number(u.withdraw_locked_until||0);
+      let changed=false, cancelled=0, refunded=0;
+      if (!savedRaw) {
+        /* First save (or a stored value that no longer validates, which
+           withdraw_reserve treats as not set): no lock. */
+        lockedUntil=0;
+        await upd("UPDATE ledger_users SET withdraw_wallet=$2, withdraw_locked_until=$3 WHERE telegram_id=$1",
+          [uid,wallet,lockedUntil]);
+        message="✅ GRAM address saved. Withdrawals can only go to this address.";
+      } else if (newRaw===savedRaw) {
+        /* Same account, possibly the other UQ/EQ form: refresh the stored
+           form only. An existing lock from an earlier change stays. */
+        await upd("UPDATE ledger_users SET withdraw_wallet=$2 WHERE telegram_id=$1",
+          [uid,wallet]);
+        message="That GRAM address is already saved. No withdraw lock was added.";
+      } else {
+        changed=true;
+        lockedUntil=now+WITHDRAW_WALLET_LOCK_SECONDS;
+        const pending=(await client.query(
+          `SELECT id,amount FROM withdraw_reservations
+           WHERE telegram_id=$1 AND status='reserved' FOR UPDATE`,[uid])).rows;
+        for (const r of pending) {
+          await client.query("UPDATE withdraw_reservations SET status='refunded' WHERE id=$1",[r.id]);
+          await client.query("UPDATE ledger_users SET balance=balance+$2 WHERE telegram_id=$1",
+            [uid,Number(r.amount)]);
+          await client.query(`INSERT INTO ledger_entries(idempotency_key,telegram_id,type,amount,meta,created_at)
+            VALUES($1,$2,'withdraw_refund',$3,'{}'::jsonb,$4) ON CONFLICT (idempotency_key) DO NOTHING`,
+            ["reservation-refund-"+r.id, uid, Number(r.amount), now]);
+          cancelled++; refunded+=Number(r.amount);
+        }
+        await upd("UPDATE ledger_users SET withdraw_wallet=$2, withdraw_locked_until=$3 WHERE telegram_id=$1",
+          [uid,wallet,lockedUntil]);
+        message="✅ GRAM address updated. Withdrawals are locked for 24 hours."+
+          (refunded?` Pending withdraw refunded: ${refunded.toLocaleString("en-US")} YAGENT.`:"");
+      }
+      await reload();
+      result={wallet:u.withdraw_wallet||wallet,
+        locked_until:Number(u.withdraw_locked_until||0),
+        changed,cancelled_reservations:cancelled,refunded};
     } else if (action==="card_upload") {
       /* Host the rendered Agent ID card PNG so it has a real https URL.
          The client canvas is the only source of the image; the server only
@@ -745,9 +816,25 @@ async function handle(body) {
       result={hp,earn:pack.earn,days:pack.days,bonus:pack.bonus};
       message=`⚡ Hash power added: +${hp} GH/s for ${pack.days} days.`;
     } else if (action==="withdraw_reserve") {
-      const wallet=String(body.wallet||"");
+      /* Withdrawals only ever go to the saved GRAM address, enforced here
+         and not just by the locked UI field: no saved address, an active
+         24h change-lock, or a client-supplied different address all
+         refuse before any balance moves. */
+      const saved=String(u.withdraw_wallet||"");
+      const savedRaw=saved?walletRaw(saved):null;
+      if (!savedRaw)
+        throw httpErr(409,"withdraw_wallet_not_set",
+          "Save your GRAM address in Profile first. Withdrawals can only go to that saved address.");
+      const lockedUntil=Number(u.withdraw_locked_until||0);
+      if (now<lockedUntil)
+        throw httpErr(409,"withdraw_locked",
+          `Withdrawals are locked until ${new Date(lockedUntil*1000).toISOString().replace("T"," ").slice(0,16)} UTC because your saved GRAM address was changed.`);
+      const clientWallet=String(body.wallet||"").trim();
+      if (clientWallet && walletRaw(clientWallet)!==savedRaw)
+        throw httpErr(403,"wallet_mismatch",
+          "Withdrawals can only go to your saved GRAM address. Change it in Profile first (withdrawals then lock for 24 hours).");
+      const wallet=saved;
       const amt=Math.floor(Number(body.amount));
-      if (!validWallet(wallet)) throw httpErr(400,"bad_wallet","Enter a valid UQ/EQ GRAM address.");
       if (!Number.isSafeInteger(amt)||amt<MIN_WITHDRAW)
         throw httpErr(400,"below_minimum",`Minimum withdraw is ${MIN_WITHDRAW.toLocaleString("en-US")} YAGENT.`);
       if (amt>Number(u.balance))
@@ -905,5 +992,5 @@ module.exports = async (req,res) => {
       message:status>=500&&!e.code?"Server ledger error. Try again later.":e.message});
   }
 };
-module.exports._test={validateInitData,validateTelegramLogin,issueWebSession,validateWebSession,spinPrize,nftTier,ageYears,ageReward,miningAccrued,stakeAccrued,publicState,handle,verifyPayment,verifySigner,validWallet,agentIdOf,checkUsernameFormat,MIN_STAKE,MIN_COLLECT,MIN_WITHDRAW,MIN_SEND,CARD_MAX_PNG_BYTES,
+module.exports._test={validateInitData,validateTelegramLogin,issueWebSession,validateWebSession,spinPrize,nftTier,ageYears,ageReward,miningAccrued,stakeAccrued,publicState,handle,verifyPayment,verifySigner,validWallet,walletRaw,agentIdOf,checkUsernameFormat,MIN_STAKE,MIN_COLLECT,MIN_WITHDRAW,MIN_SEND,CARD_MAX_PNG_BYTES,WITHDRAW_WALLET_LOCK_SECONDS,
   setDeps(d){deps=d||{};},config};

@@ -491,6 +491,13 @@
   .mystery-num{font-size:21px;font-size:6.6cqw;font-weight:900;letter-spacing:.04em;color:#bae6fd;white-space:nowrap;line-height:1.15}
   .mystery-hint{font-size:11px;font-size:3.3cqw;font-weight:700;color:#a5b4fc;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .un-warn{margin-top:12px;border:1px solid #f59e0b88;background:#f59e0b17;color:#fde68a;border-radius:14px;padding:11px 13px;font-size:13px;font-weight:700;line-height:1.55}
+  /* Saved GRAM withdraw address (Profile) */
+  .saved-wallet-addr{margin-top:12px;background:#1b0f3f;border:1px solid #7c3aed66;border-radius:14px;padding:12px 13px;color:#e0e7ff;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:1.55;overflow-wrap:anywhere;word-break:break-all}
+  .saved-wallet-addr.empty{font-family:inherit;color:#c4b5fd;font-weight:700}
+  .saved-wallet-lock{margin-top:10px;border:1px solid #f59e0b88;background:#f59e0b17;color:#fde68a;border-radius:14px;padding:10px 12px;font-size:13px;font-weight:700;line-height:1.5}
+  .saved-wallet-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .saved-wallet-actions .btn{margin-top:10px;padding:11px 8px;font-size:13px}
+  #send-addr[readonly]{opacity:.92}
   #agent-celebration{display:none;text-align:center;padding:8px 4px 0}
   #agent-celebration.on{display:block;animation:celebPop .75s cubic-bezier(.16,1.4,.3,1) both}
   @keyframes celebPop{0%{opacity:0;transform:translateY(18px) scale(.82)}60%{opacity:1;transform:translateY(-4px) scale(1.05)}100%{opacity:1;transform:none}}
@@ -839,6 +846,21 @@
       <div class="asset"><span>Referral earnings</span><b id="p-refearn">0 YAGENT</b></div>
       <button class="btn" id="refbtn">👥 Copy referral link</button>
     </div>
+    <div class="card" id="saved-wallet-card">
+      <div style="font-size:20px;font-weight:800;margin-bottom:4px">💸 Saved GRAM Address</div>
+      <div class="muted" style="line-height:1.5">Withdrawals can only go to this address. Changing it locks withdrawals for 24 hours.</div>
+      <div class="saved-wallet-addr empty" id="saved-wallet-current">Loading your saved address…</div>
+      <div class="saved-wallet-lock" id="saved-wallet-lock" style="display:none"></div>
+      <div class="row" style="margin-top:14px"><span class="k" id="saved-wallet-input-label">Your GRAM address</span></div>
+      <input class="swap-in" id="saved-wallet-input" type="text" placeholder="UQ..." maxlength="48" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" disabled oninput="savedWalletInputCheck()">
+      <div class="addr-hint" id="saved-wallet-hint">Enter a valid GRAM address (UQ… or EQ…, 48 characters)</div>
+      <div class="saved-wallet-actions">
+        <button class="btn ghost" id="saved-wallet-connected" style="display:none" onclick="useConnectedWallet()">Use connected wallet</button>
+        <button class="btn ghost" id="saved-wallet-copy" style="display:none" onclick="copySavedWallet()">Copy saved address</button>
+      </div>
+      <button class="btn" id="saved-wallet-save" disabled onclick="askSaveWithdrawWallet()">Save address</button>
+      <div class="addr-hint" id="saved-wallet-guest" style="display:none">Log in with Telegram to save your GRAM address.</div>
+    </div>
   </section>
 
   <section class="view" id="v-age">
@@ -921,13 +943,14 @@
       </div>
       <div class="row"><span class="k verified-label"><svg class="verified-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Verified"><circle cx="12" cy="12" r="10"/><polyline points="8.5 12.5 11 15 15.5 9.5"/></svg>Verified Balance</span><span class="v" id="send-bal">0 YAGENT</span></div>
       <div class="addr-hint">Withdraw uses your Verified Balance only. Minimum withdraw is 10,000,000 YAGENT. Earnings that exist only inside the mini app are not withdrawable yet. The recipient wallet must submit the claim itself.</div>
-      <div class="row" style="margin-top:10px"><span class="k">Recipient GRAM address (your wallet)</span></div>
-      <input class="swap-in" id="send-addr" type="text" placeholder="UQ..." oninput="sendAddrCheck()">
-      <div class="addr-hint" id="send-addr-hint">Enter a valid GRAM address (UQ… or EQ…, 48 characters)</div>
+      <div class="row" style="margin-top:10px"><span class="k">Saved GRAM address (withdrawals only go here)</span></div>
+      <input class="swap-in" id="send-addr" type="text" placeholder="No address saved yet" readonly>
+      <div class="addr-hint" id="send-addr-hint">Loading your saved address…</div>
+      <button class="btn ghost" id="send-save-wallet-btn" style="display:none" onclick="goSaveWalletFromWithdraw()">Save GRAM address in Profile</button>
       <div class="row" style="margin-top:10px"><span class="k">Amount · YAGENT (whole)</span></div>
       <input class="swap-in" id="send-amt" type="number" min="10000000" step="1" placeholder="Minimum 10,000,000">
       <button class="btn" style="margin-top:8px;padding:8px;font-size:13px" onclick="sendMax()">Max</button>
-      <button class="btn" onclick="withdrawYagent()">Withdraw</button>
+      <button class="btn" id="send-withdraw-btn" disabled onclick="withdrawYagent()">Withdraw</button>
       <button class="btn" style="background:#fff;color:#92400e;border:1px solid #fde68a" onclick="closeSend()">Close</button>
     </div>
   </div>
@@ -958,6 +981,16 @@
       <div class="row"><span class="k">Balance after</span><span class="v" id="transfer-confirm-after">0 YAGENT</span></div>
       <button class="btn" id="transfer-confirm-btn" onclick="confirmTransfer()">✈️ Confirm send</button>
       <button class="btn ghost" onclick="closeTransferConfirm()">Cancel</button>
+    </div>
+  </div>
+  <div class="modal" id="wallet-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="wallet-confirm-title" onclick="if(event.target===this)closeWalletConfirm()">
+    <div class="modal-card">
+      <div style="font-size:20px;font-weight:800" id="wallet-confirm-title">Save this GRAM address?</div>
+      <div class="muted" style="font-size:13px;line-height:1.5;margin-top:4px">Check every character one last time:</div>
+      <div class="saved-wallet-addr" id="wallet-confirm-addr">UQ...</div>
+      <div class="un-warn" id="wallet-confirm-warn">⚠️ Withdrawals can only go to this address.</div>
+      <button class="btn" id="wallet-confirm-btn" onclick="confirmSaveWithdrawWallet()">Confirm — save address</button>
+      <button class="btn ghost" id="wallet-confirm-cancel" onclick="closeWalletConfirm()">Cancel</button>
     </div>
   </div>
   <div class="modal" id="insufficient-modal">
@@ -1254,7 +1287,8 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       nft_counts:st.nft_counts||{},nft_free_used:st.nft_free_used||0,packs:st.packs||[],
       hash:st.hash||1,earn_rate:st.earn_rate||50000,mine_last:st.mine_last||nowS(),
       stake_ts:st.stake_ts||0,last_collect:st.last_collect||0,
-      agent_no:st.agent_no||0,agent_id:st.agent_id||"",username:st.username||"",joined_at:st.joined_at||0,hist:hist};
+      agent_no:st.agent_no||0,agent_id:st.agent_id||"",username:st.username||"",joined_at:st.joined_at||0,
+      withdraw_wallet:st.withdraw_wallet||"",withdraw_locked_until:st.withdraw_locked_until||0,hist:hist};
     ledgerReady=true; save(); render();
   }
   function ledgerBanner(show){
@@ -2240,7 +2274,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     document.getElementById("tapbtn").style.opacity = te>=10000? .5 : 1;
     document.getElementById("m-hash").textContent = fmt(hashNow());
     document.getElementById("m-daily").textContent = fmt(earnRate())+" YAGENT/day";
-    renderNFTs(); renderHist(); paintAgentCard();
+    renderNFTs(); renderHist(); paintAgentCard(); paintWithdrawWallet();
     document.getElementById("m-acc").textContent = mineAccrued().toFixed(2)+" YAGENT";
     renderCollectButtons();
     paintMineProgress();
@@ -2249,7 +2283,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     if(!CS) return;
     if (CS.st){ const e=document.getElementById("s-acc"); if(e) e.textContent = accrued().toFixed(2)+" YAGENT"; }
     const m=document.getElementById("m-acc"); if(m) m.textContent = mineAccrued().toFixed(2)+" YAGENT"; paintMineProgress();
-    renderCollectButtons();
+    renderCollectButtons(); paintWithdrawWallet();
   }, 200);
   window.act = async function(a){
     if(!CS) return;
@@ -2336,6 +2370,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
           }).catch(()=>{});
         }
       } else { window.tonBalText="0"; window.jettonBalText="0"; if(typeof render==="function") render(); }
+      paintWithdrawWallet();
     });
   }catch(e){}
   window.zoomNft=function(src){ const z=document.getElementById("nft-zoom"), im=document.getElementById("nft-zoom-img"); if(z&&im){ im.src=src; z.classList.add("open"); } };
@@ -2514,15 +2549,174 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       return btoa(bin).replace(/\+/g,"-").replace(/\//g,"_");
     }catch(e){ return ""; }
   }
+  /* ---- Saved GRAM withdraw address (Profile) ----
+     Withdrawals only go to the address saved on the server. The client
+     mirrors that state (read-only withdraw field, 24h lock after a
+     change); the server enforces it regardless of this UI. */
+  // saved-wallet-start
+  function fmtUnlockTime(sec){
+    const d=new Date(sec*1000);
+    return isNaN(d)?"":d.toLocaleString("en-GB",
+      {day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});
+  }
+  function savedWalletState(){
+    const wallet=(CS&&CS.withdraw_wallet)||"";
+    const lockedUntil=Number((CS&&CS.withdraw_locked_until)||0);
+    return {wallet:wallet,lockedUntil:lockedUntil,
+      locked:!!wallet&&lockedUntil>nowS(),
+      ready:!!(LOGGED_IN&&ledgerReady&&CS)};
+  }
+  let pendingWalletSave=null, walletSaveBusy=false;
+  function paintWithdrawWallet(){
+    const cur=document.getElementById("saved-wallet-current"),
+      lockEl=document.getElementById("saved-wallet-lock"),
+      input=document.getElementById("saved-wallet-input"),
+      hint=document.getElementById("saved-wallet-hint"),
+      saveBtn=document.getElementById("saved-wallet-save"),
+      copyBtn=document.getElementById("saved-wallet-copy"),
+      connBtn=document.getElementById("saved-wallet-connected"),
+      guest=document.getElementById("saved-wallet-guest"),
+      label=document.getElementById("saved-wallet-input-label");
+    if(!cur||!input||!saveBtn) return;
+    const st=savedWalletState();
+    const connected=!!(window.tonUI&&window.tonUI.wallet);
+    if(!LOGGED_IN){ cur.textContent="No address saved yet"; cur.classList.add("empty"); }
+    else if(!st.ready){ cur.textContent="Loading your saved address…"; cur.classList.add("empty"); }
+    else if(st.wallet){ cur.textContent=st.wallet; cur.classList.remove("empty"); }
+    else { cur.textContent="No address saved yet"; cur.classList.add("empty"); }
+    if(lockEl){
+      if(st.ready&&st.locked){ lockEl.style.display="block";
+        lockEl.textContent="🔒 Withdrawals are locked until "+fmtUnlockTime(st.lockedUntil)+
+          " because your saved address was changed."; }
+      else lockEl.style.display="none";
+    }
+    if(label) label.textContent=st.wallet?"Change GRAM address":"Your GRAM address";
+    input.placeholder=st.wallet?"Enter a new GRAM address":"UQ...";
+    input.disabled=!st.ready;
+    if(copyBtn) copyBtn.style.display=(st.ready&&st.wallet)?"block":"none";
+    if(connBtn) connBtn.style.display=(st.ready&&connected)?"block":"none";
+    if(guest) guest.style.display=LOGGED_IN?"none":"block";
+    /* CRC-aware validity: friendlyToRawClaim rejects bad checksums, and
+       UQ/EQ forms of the saved account count as the same address. */
+    const val=input.value.trim();
+    const raw=val?friendlyToRawClaim(val):null;
+    const savedRaw=st.wallet?friendlyToRawClaim(st.wallet):null;
+    let hintText, hintOk=false, canSave=false;
+    if(!LOGGED_IN) hintText="Log in with Telegram to save your GRAM address.";
+    else if(!st.ready) hintText="Loading your saved address…";
+    else if(!val) hintText=st.wallet
+      ?"Enter a new address only if you want to change it. Changing locks withdrawals for 24 hours."
+      :"Enter a valid GRAM address (UQ… or EQ…, 48 characters)";
+    else if(!raw) hintText="⚠️ That is not a valid GRAM address. Check it and try again.";
+    else if(savedRaw&&raw===savedRaw){ hintText="✓ This is already your saved address."; hintOk=true; }
+    else { hintText=st.wallet
+      ?"✓ Valid GRAM address — changing will lock withdrawals for 24 hours."
+      :"✓ Valid GRAM address"; hintOk=true; canSave=true; }
+    if(hint){ hint.textContent=hintText; hint.classList.toggle("ok",hintOk); }
+    saveBtn.disabled=!canSave||walletSaveBusy;
+    saveBtn.textContent=walletSaveBusy?"Saving…":(st.wallet?"Change address":"Save address");
+    /* Withdraw modal: read-only saved address, no connected-wallet override. */
+    const addrEl=document.getElementById("send-addr"),
+      sendHint=document.getElementById("send-addr-hint"),
+      sendSaveBtn=document.getElementById("send-save-wallet-btn"),
+      sendBtn=document.getElementById("send-withdraw-btn");
+    if(addrEl) addrEl.value=st.wallet||"";
+    if(sendHint){
+      let t, ok=false;
+      if(!LOGGED_IN) t="Log in with Telegram to withdraw.";
+      else if(!st.ready) t="Loading your saved address…";
+      else if(!st.wallet) t="⚠️ Save a GRAM address in Profile first. Withdrawals can only go to that saved address.";
+      else if(st.locked) t="🔒 Withdrawals are locked until "+fmtUnlockTime(st.lockedUntil)+
+        " because your saved address was changed.";
+      else { t="✓ Withdrawals can only go to this saved address."; ok=true; }
+      sendHint.textContent=t; sendHint.classList.toggle("ok",ok);
+    }
+    if(sendSaveBtn) sendSaveBtn.style.display=(st.ready&&!st.wallet)?"block":"none";
+    if(sendBtn) sendBtn.disabled=!(st.ready&&st.wallet&&!st.locked);
+  }
+  window.savedWalletInputCheck=function(){ paintWithdrawWallet(); };
+  window.useConnectedWallet=function(){
+    if(!(window.tonUI&&window.tonUI.wallet)){ toastErr("Connect your GRAM wallet first"); return; }
+    const friendly=rawToFriendly(window.tonUI.wallet.account.address);
+    if(!friendly){ toastErr("Could not read the connected wallet address"); return; }
+    const input=document.getElementById("saved-wallet-input");
+    if(input) input.value=friendly;
+    paintWithdrawWallet();
+  };
+  window.copySavedWallet=function(){
+    const st=savedWalletState(); if(!st.wallet) return;
+    if(navigator.clipboard) navigator.clipboard.writeText(st.wallet);
+    toast("Saved GRAM address copied");
+  };
+  window.askSaveWithdrawWallet=function(){
+    const st=savedWalletState();
+    const input=document.getElementById("saved-wallet-input");
+    const val=input?input.value.trim():"";
+    if(!st.ready){ toastErr("Log in with Telegram to save your GRAM address."); return; }
+    if(!friendlyToRawClaim(val)){ toastErr("Enter a valid UQ/EQ GRAM address"); paintWithdrawWallet(); return; }
+    if(st.wallet&&friendlyToRawClaim(val)===friendlyToRawClaim(st.wallet)){
+      toast("That is already your saved address"); return; }
+    pendingWalletSave=val;
+    const isChange=!!st.wallet;
+    document.getElementById("wallet-confirm-title").textContent=
+      isChange?"Change your GRAM address?":"Save this GRAM address?";
+    document.getElementById("wallet-confirm-addr").textContent=val;
+    document.getElementById("wallet-confirm-warn").innerHTML=isChange
+      ?"⚠️ Withdrawals will be <b>locked for 24 hours</b> after this change, and any pending withdraw will be cancelled and refunded to your balance."
+      :"⚠️ Withdrawals can only go to this address. Double-check it is your own wallet.";
+    const btn=document.getElementById("wallet-confirm-btn");
+    btn.disabled=false;
+    btn.textContent=isChange?"Confirm — change address":"Confirm — save address";
+    document.getElementById("wallet-confirm-modal").classList.add("open");
+  };
+  window.closeWalletConfirm=function(){
+    if(walletSaveBusy) return;
+    pendingWalletSave=null;
+    document.getElementById("wallet-confirm-modal").classList.remove("open");
+  };
+  window.confirmSaveWithdrawWallet=async function(){
+    if(!pendingWalletSave||walletSaveBusy) return;
+    const wallet=pendingWalletSave, isChange=!!savedWalletState().wallet;
+    walletSaveBusy=true;
+    const btn=document.getElementById("wallet-confirm-btn");
+    if(btn){ btn.disabled=true; btn.textContent="Saving…"; }
+    paintWithdrawWallet();
+    try{
+      const d=await ledger("set_withdraw_wallet",{wallet:wallet});
+      pendingWalletSave=null;
+      document.getElementById("wallet-confirm-modal").classList.remove("open");
+      const input=document.getElementById("saved-wallet-input");
+      if(input) input.value="";
+      const lockedUntil=Number((d.result&&d.result.locked_until)||0);
+      const refunded=Number((d.result&&d.result.refunded)||0);
+      rewardPop({title:isChange?"Address Updated!":"Address Saved!",kind:"info",
+        source:"Saved GRAM Address",
+        sub:(isChange
+          ?"Withdrawals are locked for 24 hours, until "+fmtUnlockTime(lockedUntil)+"."
+          :"Withdrawals can only go to this address.")
+          +(refunded?" Pending withdraw refunded: "+fmt(refunded)+" YAGENT.":"")});
+    }catch(e){ /* ledger() already toasted; keep the dialog open to retry or cancel */ }
+    finally{
+      walletSaveBusy=false;
+      if(btn&&pendingWalletSave){ btn.disabled=false;
+        btn.textContent=isChange?"Confirm — change address":"Confirm — save address"; }
+      paintWithdrawWallet();
+    }
+  };
+  window.goSaveWalletFromWithdraw=function(){
+    closeSend(); go("profile");
+    setTimeout(()=>{ const input=document.getElementById("saved-wallet-input");
+      if(input&&!input.disabled) input.focus(); },350);
+  };
+  document.addEventListener("keydown",e=>{
+    if(e.key==="Escape"){ const m=document.getElementById("wallet-confirm-modal");
+      if(m&&m.classList.contains("open")) window.closeWalletConfirm(); }
+  });
+  // saved-wallet-end
   window.openSend = function(){
     document.getElementById("send-modal").classList.add("open");
     document.getElementById("send-bal").textContent = fmt(S.bal)+" YAGENT";
-    const addrEl=document.getElementById("send-addr");
-    if (!addrEl.value.trim() && window.tonUI && window.tonUI.wallet){
-      const friendly=rawToFriendly(window.tonUI.wallet.account.address);
-      if (friendly) addrEl.value=friendly;
-    }
-    sendAddrCheck();
+    paintWithdrawWallet();
   };
   window.closeSend = function(){ document.getElementById("send-modal").classList.remove("open"); };
   window.sendMax = function(){ document.getElementById("send-amt").value=S.bal; };
@@ -2583,12 +2777,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       if (btn) btn.disabled=false;
     }
   };
-  window.sendAddrCheck = function(){
-    const a=document.getElementById("send-addr").value.trim();
-    const h=document.getElementById("send-addr-hint");
-    if (/^(UQ|EQ)[A-Za-z0-9_-]{46}$/.test(a)){ h.textContent="✓ Valid GRAM address"; h.classList.add("ok"); }
-    else { h.textContent="Enter a valid GRAM address (UQ… or EQ…, 48 characters)"; h.classList.remove("ok"); }
-  };
+  window.sendAddrCheck = function(){ paintWithdrawWallet(); };
   window.showInsufficientBalance = function(amt){
     document.getElementById("insufficient-text").textContent =
       "Your withdraw amount of "+fmt(amt)+" YAGENT exceeds your Verified Balance of "+fmt(S.bal)+" YAGENT.";
@@ -2596,8 +2785,11 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   };
   window.closeInsufficient = function(){ document.getElementById("insufficient-modal").classList.remove("open"); };
   window.withdrawYagent = async function(){
-    const addr=document.getElementById("send-addr").value.trim();
-    if (!/^(UQ|EQ)[A-Za-z0-9_-]{46}$/.test(addr)){ toastErr("Enter a valid UQ/EQ GRAM address"); return; }
+    const st=savedWalletState();
+    if (!st.ready){ toastErr("Log in with Telegram to withdraw."); return; }
+    if (!st.wallet){ toastErr("Save your GRAM address in Profile first."); paintWithdrawWallet(); return; }
+    if (st.locked){ toastErr("Withdrawals are locked until "+fmtUnlockTime(st.lockedUntil)+"."); paintWithdrawWallet(); return; }
+    const addr=st.wallet;
     const amtRaw=document.getElementById("send-amt").value.trim();
     const amt=Number(amtRaw);
     if (!amtRaw || !Number.isInteger(amt) || amt<1){ toastErr("Enter a whole YAGENT amount"); return; }
@@ -2783,7 +2975,8 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     CS={bal:0,st:0,usdt:0,claimed:0,ch:0,age_claimed:0,tap_earned:0,tap_day:todayWIB(),
       spins_used:0,refcount:0,synced_ref:0,nft_counts:{},nft_free_used:0,packs:[],
       hash:1,earn_rate:50000,mine_last:nowS(),stake_ts:0,last_collect:0,
-      agent_no:0,agent_id:"",username:"",joined_at:0,hist:oldHist};
+      agent_no:0,agent_id:"",username:"",joined_at:0,
+      withdraw_wallet:"",withdraw_locked_until:0,hist:oldHist};
     render();
     document.getElementById("bal").textContent="…";
     try{

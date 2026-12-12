@@ -47,7 +47,8 @@ class FakeClient{
         u={telegram_id:params[0],balance:0,staked:0,usdt:0,created_at:params[1],
           last_mining_collect:params[1],tap_day:"",tap_earned:0,tap_last_at:0,spins_used:0,
           refcount:0,ref_earned:0,welcome_claimed:false,age_claimed:false,stake_started:0,
-          last_stake_collect:0,nft_counts:{},nft_free_used:false,packs:[],username:"",agent_no:0};
+          last_stake_collect:0,nft_counts:{},nft_free_used:false,packs:[],username:"",agent_no:0,
+          withdraw_wallet:"",withdraw_locked_until:0};
         if(d.users) d.users.set(params[0],u);
       }
       if(params[0]===123) d.user=u;
@@ -62,7 +63,8 @@ class FakeClient{
     }
     if(sql.includes("FROM withdraw_reservations")){
       let rows=[...d.reservations.values()];
-      if(sql.includes("status='reserved'")) rows=rows.filter(r=>r.telegram_id===params[0]&&r.status==="reserved"&&r.expires_at<params[1]);
+      if(sql.includes("expires_at<")) rows=rows.filter(r=>r.telegram_id===params[0]&&r.status==="reserved"&&r.expires_at<params[1]);
+      else if(sql.includes("status='reserved'")) rows=rows.filter(r=>r.telegram_id===params[0]&&r.status==="reserved");
       else rows=rows.filter(r=>r.id===params[0]);
       return {rows:rows.map(r=>({...r}))};
     }
@@ -97,6 +99,10 @@ class FakeClient{
         return {rows:[{agent_no:u.agent_no}],rowCount:1};
       }
       if(sql.includes("SET username=$2")){ u.username=params[1]; }
+      if(sql.includes("withdraw_wallet=$2")){
+        u.withdraw_wallet=params[1];
+        if(sql.includes("withdraw_locked_until=$3")) u.withdraw_locked_until=params[2];
+      }
       if(sql.includes("welcome_claimed=TRUE")){u.balance+=params[1];u.welcome_claimed=true;}
       else if(sql.includes("age_claimed=TRUE")){u.balance+=params[1];u.age_claimed=true;}
       else if(sql.includes("last_mining_collect=$3")){u.balance+=params[1];u.last_mining_collect=params[2];}
@@ -137,12 +143,13 @@ function setup(opts={}){
   const db={user:null,users:new Map(),entries:new Map(),payments:new Set(),reservations:new Map(),cards:new Map()};
   T.setDeps({signerPubkeyHex:signerPubHex,pool:{connect:async()=>new FakeClient(db)},
     telegramCall:async()=>({ok:true,result:{status:opts.member===false?"left":"member"}}),
-    random:()=>opts.random??0, nowMs:()=>NOW*1000,
+    random:()=>opts.random??0, nowMs:opts.nowMs||(()=>NOW*1000),
     tonapiEvents:async()=>opts.events||{events:[]}});
   return db;
 }
 const call=(action,extra={},key="key-"+Math.random().toString(16).slice(2))=>T.handle({initData:initData(),action,idempotencyKey:key,...extra});
 const callAs=(uid,action,extra={},key="key-"+Math.random().toString(16).slice(2))=>T.handle({initData:initData(uid),action,idempotencyKey:key,...extra});
+const callAt=(auth,action,extra={},key="key-"+Math.random().toString(16).slice(2))=>T.handle({initData:initData(123,auth),action,idempotencyKey:key,...extra});
 
 test("initData validation",()=>{
   assert.equal(T.validateInitData(initData(42),"test-token",NOW).id,42);
@@ -250,6 +257,10 @@ test("withdraw reserve debits Neon, bot consume/refund signed",async()=>{
   const db=setup(); await call("state"); db.user.balance=30000000;
   assert.equal(T.validWallet(WALLET),true);
   assert.equal(T.validWallet("UQ"+"A".repeat(46)),false);
+  const saved=await call("set_withdraw_wallet",{wallet:WALLET});
+  assert.equal(saved.result.changed,false);
+  assert.equal(saved.state.withdraw_wallet,WALLET);
+  assert.equal(saved.state.withdraw_locked_until,0,"first save does not lock");
   await assert.rejects(()=>call("withdraw_reserve",{wallet:WALLET,amount:9999999}),/Minimum withdraw/);
   const r=await call("withdraw_reserve",{wallet:WALLET,amount:25000000},"reserve-key-1");
   assert.equal(r.state.bal,5000000);
@@ -273,10 +284,95 @@ test("withdraw reserve debits Neon, bot consume/refund signed",async()=>{
 });
 test("expired reservation auto-refunds on state",async()=>{
   const db=setup(); await call("state"); db.user.balance=50000000;
+  await call("set_withdraw_wallet",{wallet:WALLET});
   const r=await call("withdraw_reserve",{wallet:WALLET,amount:10000000});
   db.reservations.get(r.result.reservation).expires_at=NOW-1;
   const st=await call("state");
   assert.equal(st.state.bal,50000000);
+});
+const WALLET_EQ="EQDJOCHOsRM8120NFxy-Ff3-XPZwimBkXLj6aZuGVthX705m"; // same account as WALLET
+const WALLET2="UQC3w7H74maV3aDvxIhD3DVLuPM1FTtqNUb2zyeAUiZ5gsRp"; // different account
+test("saved GRAM address: first save, same/EQ re-save, mismatch, change cancels pending",async()=>{
+  const db=setup(); const st=await call("state"); db.user.balance=50000000;
+  assert.equal(st.state.withdraw_wallet,"");
+  assert.equal(st.state.withdraw_locked_until,0);
+  assert.equal(T.walletRaw(WALLET),T.walletRaw(WALLET_EQ),"UQ/EQ forms are one account");
+  assert.notEqual(T.walletRaw(WALLET),T.walletRaw(WALLET2));
+  assert.equal(T.walletRaw("UQ"+"A".repeat(46)),null);
+  // No saved address: withdraw refused, balance untouched.
+  await assert.rejects(()=>call("withdraw_reserve",{wallet:WALLET,amount:10000000}),
+    e=>e.code==="withdraw_wallet_not_set"&&/Profile/.test(e.message));
+  assert.equal(db.user.balance,50000000);
+  // Invalid address (bad CRC/tag): refused, nothing stored.
+  await assert.rejects(()=>call("set_withdraw_wallet",{wallet:"UQ"+"A".repeat(46)}),
+    e=>e.code==="bad_wallet");
+  assert.equal(db.user.withdraw_wallet,"");
+  assert.equal(db.user.withdraw_locked_until,0);
+  // First save: no lock, withdraw works immediately.
+  const first=await call("set_withdraw_wallet",{wallet:WALLET});
+  assert.deepEqual([first.result.wallet,first.result.locked_until,first.result.changed],
+    [WALLET,0,false]);
+  const r=await call("withdraw_reserve",{wallet:WALLET,amount:10000000},"wd-saved-1");
+  assert.equal(db.user.balance,40000000);
+  const rid=r.result.reservation;
+  // Re-saving the same address, then its EQ form: no lock, pending stays.
+  for(const form of [WALLET,WALLET_EQ]){
+    const again=await call("set_withdraw_wallet",{wallet:form});
+    assert.equal(again.result.changed,false);
+    assert.equal(again.result.locked_until,0,"same-account re-save never locks");
+    assert.equal(db.reservations.get(rid).status,"reserved");
+  }
+  assert.equal(db.user.withdraw_wallet,WALLET_EQ,"stored form refreshed");
+  // Client asking for a different (or invalid) address: refused, no debit.
+  await assert.rejects(()=>call("withdraw_reserve",{wallet:WALLET2,amount:10000000}),
+    e=>e.code==="wallet_mismatch"&&e.status===403);
+  await assert.rejects(()=>call("withdraw_reserve",{wallet:"UQ"+"A".repeat(46),amount:10000000}),
+    e=>e.code==="wallet_mismatch");
+  assert.equal(db.user.balance,40000000);
+  // Change to a different account: 24h lock, pending reservation
+  // cancelled and refunded exactly once.
+  const ch=await call("set_withdraw_wallet",{wallet:WALLET2});
+  assert.equal(ch.result.changed,true);
+  assert.equal(ch.result.locked_until,NOW+86400);
+  assert.equal(ch.result.cancelled_reservations,1);
+  assert.equal(ch.result.refunded,10000000);
+  assert.equal(ch.state.withdraw_wallet,WALLET2);
+  assert.equal(ch.state.withdraw_locked_until,NOW+86400);
+  assert.equal(db.reservations.get(rid).status,"refunded");
+  assert.equal(db.user.balance,50000000,"pending withdraw refunded");
+  assert.ok(db.entries.has("reservation-refund-"+rid),"refund ledger entry recorded");
+  // Locked: withdraw refused even to the saved address, balance untouched.
+  await assert.rejects(()=>call("withdraw_reserve",{amount:10000000}),
+    e=>e.code==="withdraw_locked"&&/locked until/.test(e.message));
+  assert.equal(db.user.balance,50000000);
+  // Re-saving the new address during the lock neither extends nor clears it.
+  const same=await call("set_withdraw_wallet",{wallet:WALLET2});
+  assert.equal(same.result.changed,false);
+  assert.equal(same.result.locked_until,NOW+86400);
+  // Changing again does not refund the already-refunded reservation twice.
+  const back=await call("set_withdraw_wallet",{wallet:WALLET});
+  assert.equal(back.result.changed,true);
+  assert.equal(back.result.cancelled_reservations,0);
+  assert.equal(back.result.refunded,0);
+  assert.equal(db.user.balance,50000000,"refund happens exactly once");
+});
+test("saved GRAM address: withdraw unlocks exactly 24h after a change",async()=>{
+  let nowSec=NOW;
+  const db=setup({nowMs:()=>nowSec*1000});
+  await call("state"); db.user.balance=30000000;
+  await call("set_withdraw_wallet",{wallet:WALLET});
+  const ch=await call("set_withdraw_wallet",{wallet:WALLET2});
+  assert.equal(ch.result.locked_until,NOW+T.WITHDRAW_WALLET_LOCK_SECONDS);
+  nowSec=NOW+86399; // one second before unlock
+  await assert.rejects(()=>callAt(nowSec,"withdraw_reserve",{wallet:WALLET2,amount:10000000}),
+    e=>e.code==="withdraw_locked");
+  assert.equal(db.user.balance,30000000);
+  nowSec=NOW+86400; // lock expired: withdraw to the saved address works,
+  // and the client may omit the wallet — the reservation uses the saved one
+  const r=await callAt(nowSec,"withdraw_reserve",{amount:10000000},"wd-unlocked-1");
+  assert.equal(r.result.wallet,WALLET2);
+  assert.equal(db.user.balance,20000000);
+  assert.equal(db.reservations.get(r.result.reservation).wallet,WALLET2);
 });
 test("transfer by @username: atomic, validated, recipient history",async()=>{
   const db=setup();
@@ -332,8 +428,10 @@ test("transfer by @username: atomic, validated, recipient history",async()=>{
   assert.equal(st.result.transfers[0].amount,10000000);
   assert.equal(st.result.transfers[0].from_display,"@SenderOne");
   // received funds are plain balance: once the 10M withdraw minimum is
-  // met they can be withdrawn like any other balance (no new class)
+  // met they can be withdrawn like any other balance (no new class),
+  // to the recipient's own saved GRAM address
   db.users.get(456).balance=10000000;
+  await callAs(456,"set_withdraw_wallet",{wallet:WALLET});
   const r=await callAs(456,"withdraw_reserve",{wallet:WALLET,amount:10000000},"wd-after-send-1");
   assert.equal(r.result.amount,10000000);
 });

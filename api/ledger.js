@@ -8,7 +8,9 @@ const WELCOME = 2000000;
 const REF_BONUS = 500000;
 const CHANNEL = process.env.REQUIRED_CHANNEL || "@yagentcoin";
 const MIN_WITHDRAW = 10000000;
-const MIN_COLLECT = 10000;
+const MIN_COLLECT = 10000; // mining collect minimum
+const MIN_STAKE_COLLECT = 1000; // staking profit collect minimum (tone lowered it with the 24h cap)
+const ACCRUAL_CAP_SECONDS = 86400; // mining/staking accrue at most 24h unclaimed, then pause
 const MIN_STAKE = 4000000;
 const MIN_SEND = 10000000;
 const CARD_MAX_PNG_BYTES = 2000000;
@@ -129,6 +131,43 @@ async function ensureSchema(client) {
        one in Profile before their next withdraw. */
     await client.query(`ALTER TABLE ledger_users ADD COLUMN IF NOT EXISTS withdraw_wallet TEXT`);
     await client.query(`ALTER TABLE ledger_users ADD COLUMN IF NOT EXISTS withdraw_locked_until BIGINT NOT NULL DEFAULT 0`);
+    /* 24-hour claim cap for mining + staking profit: accrual pauses after
+       24h unclaimed until claimed. Fair transition: a user who already had
+       more than 24h unclaimed when this shipped keeps the FULL amount
+       accrued at that moment, frozen in mining_frozen_accrued /
+       stake_frozen_accrued (integer YAGENT, the claimable floor) and paused
+       until their first claim — later rate changes (hash pack expiry or
+       purchase, staking tier change) cannot inflate or deflate it. The
+       freeze is applied exactly once per pre-existing row:
+       accrual_cap_migrated starts FALSE only for rows that predate the
+       column (new rows are inserted with TRUE), and the UPDATE re-checks
+       FALSE, so concurrent cold starts cannot double-freeze or re-freeze
+       a user who crosses 24h after deploy. Users under 24h at deploy get
+       no frozen amount and simply pause at their own 24h mark. */
+    await client.query(`ALTER TABLE ledger_users ADD COLUMN IF NOT EXISTS mining_frozen_accrued BIGINT`);
+    await client.query(`ALTER TABLE ledger_users ADD COLUMN IF NOT EXISTS stake_frozen_accrued BIGINT`);
+    await client.query(`ALTER TABLE ledger_users ADD COLUMN IF NOT EXISTS accrual_cap_migrated BOOLEAN NOT NULL DEFAULT FALSE`);
+    const capNow=Math.floor((deps.nowMs?deps.nowMs():Date.now())/1000);
+    const unmigrated=(await client.query(
+      `SELECT telegram_id, created_at, last_mining_collect, staked,
+              stake_started, last_stake_collect, packs
+       FROM ledger_users WHERE accrual_cap_migrated = FALSE`)).rows;
+    for (const r of unmigrated) {
+      const mineStart=Number(r.last_mining_collect)||Number(r.created_at)||capNow;
+      const mineElapsed=Math.max(0,capNow-mineStart);
+      const miningFrozen=mineElapsed>ACCRUAL_CAP_SECONDS
+        ? Math.floor(earnRate(r,capNow)*mineElapsed/86400) : null;
+      const staked=Number(r.staked||0);
+      const stakeStart=Number(r.last_stake_collect)||Number(r.stake_started)||capNow;
+      const stakeElapsed=Math.max(0,capNow-stakeStart);
+      const stakeFrozen=(staked>0 && stakeElapsed>ACCRUAL_CAP_SECONDS)
+        ? Math.floor(staked*levelOf(staked)[1]*stakeElapsed/86400) : null;
+      await client.query(
+        `UPDATE ledger_users SET mining_frozen_accrued=$2,
+           stake_frozen_accrued=$3, accrual_cap_migrated=TRUE
+         WHERE telegram_id=$1 AND accrual_cap_migrated = FALSE`,
+        [r.telegram_id,miningFrozen,stakeFrozen]);
+    }
     /* Hosted Agent ID card image: the PNG is rendered client-side (canvas),
        uploaded once per user, and served back as a real https URL from
        /api/card. Telegram Android webviews show no Save menu for blob:
@@ -270,15 +309,32 @@ function levelOf(st) {
 function activePacks(u, now) { return (u.packs||[]).filter(p=>Number(p.exp)>now); }
 function earnRate(u, now) { return 50000 + activePacks(u,now).reduce((s,p)=>s+Number(p.earn||0),0); }
 function hashNow(u, now) { return 1 + activePacks(u,now).reduce((s,p)=>s+Number(p.hp||0),0); }
+function miningStart(u, now) {
+  return Number(u.last_mining_collect) || Number(u.created_at) || now;
+}
+function stakeStart(u, now) {
+  return Number(u.last_stake_collect) || Number(u.stake_started) || now;
+}
+function frozenAmount(v) {
+  return (v===null || v===undefined || v==="") ? null : Number(v);
+}
+/* Claimable mining: a frozen transition amount wins outright (paused,
+   rate-proof); otherwise 24h of accrual at most, then it stops growing
+   until claimed. Claiming clears the frozen amount and restarts the
+   24h timer from the claim moment. */
 function miningAccrued(u, now) {
-  const start = Number(u.last_mining_collect) || Number(u.created_at) || now;
-  return earnRate(u,now) * Math.max(0, now-start) / 86400;
+  const frozen=frozenAmount(u.mining_frozen_accrued);
+  if (frozen!==null) return frozen;
+  const elapsed=Math.min(ACCRUAL_CAP_SECONDS, Math.max(0, now-miningStart(u,now)));
+  return earnRate(u,now) * elapsed / 86400;
 }
 function stakeAccrued(u, now) {
+  const frozen=frozenAmount(u.stake_frozen_accrued);
+  if (frozen!==null) return frozen;
   const st = Number(u.staked||0); if (!st) return 0;
   const [,rate] = levelOf(st);
-  const start = Number(u.last_stake_collect) || Number(u.stake_started) || now;
-  return st * rate * Math.max(0, now-start) / 86400;
+  const elapsed=Math.min(ACCRUAL_CAP_SECONDS, Math.max(0, now-stakeStart(u,now)));
+  return st * rate * elapsed / 86400;
 }
 function ageYears(id, nowMs) {
   const now = new Date(nowMs), nowM = now.getFullYear()*12 + now.getMonth()+1;
@@ -366,9 +422,22 @@ function publicState(u, now) {
     ref_earned:Number(u.ref_earned||0), synced_ref:Number(u.ref_earned||0),
     nft_counts:u.nft_counts||{}, nft_free_used:u.nft_free_used?1:0,
     packs:activePacks(u,now), hash:hashNow(u,now), earn_rate:earnRate(u,now),
-    mine_last:Number(u.last_mining_collect)||Number(u.created_at)||now,
+    mine_last:miningStart(u,now),
     mine_accrued:miningAccrued(u,now),
+    /* 24h claim cap, mirrored exactly by the client: frozen amount when
+       the transition freeze applies (else null), the epoch second the
+       window closes, and whether earning is already paused. */
+    mine_frozen_accrued:frozenAmount(u.mining_frozen_accrued),
+    mine_cap_at:miningStart(u,now)+ACCRUAL_CAP_SECONDS,
+    mine_paused:(frozenAmount(u.mining_frozen_accrued)!==null ||
+      now>=miningStart(u,now)+ACCRUAL_CAP_SECONDS)?1:0,
     stake_ts:Number(u.stake_started||0), last_collect:Number(u.last_stake_collect||0),
+    stake_frozen_accrued:frozenAmount(u.stake_frozen_accrued),
+    stake_cap_at:(st>0||frozenAmount(u.stake_frozen_accrued)!==null)
+      ? stakeStart(u,now)+ACCRUAL_CAP_SECONDS : 0,
+    stake_paused:((st>0||frozenAmount(u.stake_frozen_accrued)!==null) &&
+      (frozenAmount(u.stake_frozen_accrued)!==null ||
+       now>=stakeStart(u,now)+ACCRUAL_CAP_SECONDS))?1:0,
     agent_no:Number(u.agent_no||0), agent_id:agentIdOf(u), username:u.username||"",
     withdraw_wallet:u.withdraw_wallet||"",
     withdraw_locked_until:Number(u.withdraw_locked_until||0),
@@ -466,8 +535,8 @@ async function handleBot(body, action, now) {
           Math.abs(now - Number(p.exp||0)) > 86400)
         throw httpErr(400,"bad_payload","Invalid credit request.");
       await client.query(
-        `INSERT INTO ledger_users(telegram_id,created_at,last_mining_collect)
-         VALUES($1,$2,$2) ON CONFLICT (telegram_id) DO NOTHING`,[p.uid,now]);
+        `INSERT INTO ledger_users(telegram_id,created_at,last_mining_collect,accrual_cap_migrated)
+         VALUES($1,$2,$2,TRUE) ON CONFLICT (telegram_id) DO NOTHING`,[p.uid,now]);
       await assignAgentNo(client, p.uid);
       const ins = await client.query(`INSERT INTO ledger_entries(idempotency_key,telegram_id,type,amount,meta,created_at)
         VALUES($1,$2,$3,$4,'{}'::jsonb,$5) ON CONFLICT (idempotency_key) DO NOTHING RETURNING id`,
@@ -536,8 +605,8 @@ async function handle(body) {
     await ensureSchema(client);
     await client.query("BEGIN");
     await client.query(
-      `INSERT INTO ledger_users(telegram_id,created_at,last_mining_collect)
-       VALUES($1,$2,$2) ON CONFLICT (telegram_id) DO NOTHING`,[uid,now]);
+      `INSERT INTO ledger_users(telegram_id,created_at,last_mining_collect,accrual_cap_migrated)
+       VALUES($1,$2,$2,TRUE) ON CONFLICT (telegram_id) DO NOTHING`,[uid,now]);
     let u=(await client.query("SELECT * FROM ledger_users WHERE telegram_id=$1 FOR UPDATE",[uid])).rows[0];
     if (!u.agent_no) u.agent_no=await assignAgentNo(client, uid);
     /* Refund this user's expired, unconsumed withdraw reservations once. */
@@ -736,7 +805,7 @@ async function handle(body) {
     } else if (action==="mining_collect") {
       amount=Math.floor(miningAccrued(u,now));
       if (amount<MIN_COLLECT) throw httpErr(409,"below_minimum",`Mining collect is available at ${MIN_COLLECT.toLocaleString("en-US")} YAGENT. You have mined ${amount.toLocaleString("en-US")} YAGENT so far — keep mining!`);
-      await upd("UPDATE ledger_users SET balance=balance+$2,last_mining_collect=$3 WHERE telegram_id=$1",[uid,amount,now]);
+      await upd("UPDATE ledger_users SET balance=balance+$2,last_mining_collect=$3,mining_frozen_accrued=NULL WHERE telegram_id=$1",[uid,amount,now]);
       result={amount,minimum:MIN_COLLECT}; message=`⛏️ Mining collected: +${amount.toLocaleString("en-US")} YAGENT`;
     } else if (action==="tap") {
       const count=Number(body.count);
@@ -767,18 +836,18 @@ async function handle(body) {
       amount=amt; result={amount:amt,accrued:acc};
       await upd(`UPDATE ledger_users SET balance=balance+$3-$2,staked=staked+$2,
         stake_started=CASE WHEN stake_started=0 THEN $4 ELSE stake_started END,
-        last_stake_collect=$4 WHERE telegram_id=$1`,[uid,amt,acc,now]);
+        last_stake_collect=$4,stake_frozen_accrued=NULL WHERE telegram_id=$1`,[uid,amt,acc,now]);
       message=`🔒 ${amt.toLocaleString("en-US")} YAGENT staked for 30 days.`;
     } else if (action==="stake_collect") {
       amount=Math.floor(stakeAccrued(u,now));
-      if (amount<MIN_COLLECT) throw httpErr(409,"below_minimum",`Staking profit collect is available at ${MIN_COLLECT.toLocaleString("en-US")} YAGENT. You have earned ${amount.toLocaleString("en-US")} YAGENT so far — keep staking!`);
-      await upd("UPDATE ledger_users SET balance=balance+$2,last_stake_collect=$3 WHERE telegram_id=$1",[uid,amount,now]);
-      result={amount,minimum:MIN_COLLECT}; message=`✅ Profit ${amount.toLocaleString("en-US")} YAGENT added.`;
+      if (amount<MIN_STAKE_COLLECT) throw httpErr(409,"below_minimum",`Staking profit collect is available at ${MIN_STAKE_COLLECT.toLocaleString("en-US")} YAGENT. You have earned ${amount.toLocaleString("en-US")} YAGENT so far — keep staking!`);
+      await upd("UPDATE ledger_users SET balance=balance+$2,last_stake_collect=$3,stake_frozen_accrued=NULL WHERE telegram_id=$1",[uid,amount,now]);
+      result={amount,minimum:MIN_STAKE_COLLECT}; message=`✅ Profit ${amount.toLocaleString("en-US")} YAGENT added.`;
     } else if (action==="unstake") {
       const st=Number(u.staked||0);
       if (!st || now < Number(u.stake_started||0)+30*86400) throw httpErr(409,"not_matured","No matured staking yet.");
       amount=st; result={amount:st};
-      await upd("UPDATE ledger_users SET balance=balance+$2,staked=0,stake_started=0,last_stake_collect=0 WHERE telegram_id=$1",[uid,st]);
+      await upd("UPDATE ledger_users SET balance=balance+$2,staked=0,stake_started=0,last_stake_collect=0,stake_frozen_accrued=NULL WHERE telegram_id=$1",[uid,st]);
       message=`✅ ${st.toLocaleString("en-US")} YAGENT returned to your balance.`;
     } else if (action==="nft_draw") {
       if (u.nft_free_used) {
@@ -875,6 +944,13 @@ async function handle(body) {
             .map(x=>({hp:clampInt(x.hp,0,100000),earn:clampInt(x.earn,0,100000000),
                       exp:clampInt(x.exp,0,now+40*86400),pack:clampInt(x.pack,0,1000)}))];
         amount=bal; result={migrated:true,balance:bal,staked:st};
+        /* Imported staking clock older than 24h: freeze the full profit
+           accrued by now (same fair transition as deploy), paused until
+           claimed, instead of capping it away. */
+        const migStakeStart=Number(u.last_stake_collect)||clampInt(p.last_collect,0,now)||clampInt(p.stake_ts,0,now);
+        const migStaked=Number(u.staked||0)+st;
+        const migStakeFrozen=(migStaked>0 && migStakeStart>0 && now-migStakeStart>ACCRUAL_CAP_SECONDS)
+          ? Math.floor(migStaked*levelOf(migStaked)[1]*(now-migStakeStart)/86400) : null;
         await upd(`UPDATE ledger_users SET balance=balance+$2, staked=staked+$3,
           usdt=usdt+$4, welcome_claimed=welcome_claimed OR $5, age_claimed=age_claimed OR $6,
           spins_used=GREATEST(spins_used,$7), refcount=GREATEST(refcount,$8),
@@ -882,14 +958,15 @@ async function handle(body) {
           nft_free_used=nft_free_used OR $11, packs=$12::jsonb,
           stake_started=CASE WHEN stake_started=0 THEN $13 ELSE stake_started END,
           last_stake_collect=CASE WHEN last_stake_collect=0 THEN $14 ELSE last_stake_collect END,
-          last_mining_collect=GREATEST(last_mining_collect,$15)
+          last_mining_collect=GREATEST(last_mining_collect,$15),
+          stake_frozen_accrued=COALESCE(stake_frozen_accrued,$16)
           WHERE telegram_id=$1`,
           [uid,bal,st,clampInt(p.usdt,0,1000000000),!!p.claimed,!!p.age_claimed,
            clampInt(p.spins_used,0,100000),clampInt(p.refcount,0,1000000),
            clampInt(p.ref_earned,0,1000000000000),JSON.stringify(counts),
            !!p.nft_free_used,JSON.stringify(packs),
            clampInt(p.stake_ts,0,now),clampInt(p.last_collect,0,now),
-           clampInt(p.mine_last,0,now)]);
+           clampInt(p.mine_last,0,now),migStakeFrozen]);
         /* Marker entry makes the import once-only even across idem keys. */
         await client.query(`INSERT INTO ledger_entries(idempotency_key,telegram_id,type,amount,meta,created_at)
           VALUES($1,$2,'migration',$3,$4::jsonb,$5)`,
@@ -992,5 +1069,5 @@ module.exports = async (req,res) => {
       message:status>=500&&!e.code?"Server ledger error. Try again later.":e.message});
   }
 };
-module.exports._test={validateInitData,validateTelegramLogin,issueWebSession,validateWebSession,spinPrize,nftTier,ageYears,ageReward,miningAccrued,stakeAccrued,publicState,handle,verifyPayment,verifySigner,validWallet,walletRaw,agentIdOf,checkUsernameFormat,MIN_STAKE,MIN_COLLECT,MIN_WITHDRAW,MIN_SEND,CARD_MAX_PNG_BYTES,WITHDRAW_WALLET_LOCK_SECONDS,
+module.exports._test={validateInitData,validateTelegramLogin,issueWebSession,validateWebSession,spinPrize,nftTier,ageYears,ageReward,miningAccrued,stakeAccrued,publicState,handle,verifyPayment,verifySigner,validWallet,walletRaw,agentIdOf,checkUsernameFormat,MIN_STAKE,MIN_COLLECT,MIN_STAKE_COLLECT,ACCRUAL_CAP_SECONDS,MIN_WITHDRAW,MIN_SEND,CARD_MAX_PNG_BYTES,WITHDRAW_WALLET_LOCK_SECONDS,
   setDeps(d){deps=d||{};},config};

@@ -22,6 +22,9 @@ class FakeClient{
     if(/CREATE TABLE|CREATE SEQUENCE|ALTER TABLE|CREATE UNIQUE INDEX|BEGIN|COMMIT|ROLLBACK/.test(sql)) return {rows:[],rowCount:0};
     if(sql.includes("SELECT telegram_id FROM ledger_users WHERE agent_no IS NULL"))
       return {rows:(d.user&&!d.user.agent_no)?[{telegram_id:d.user.telegram_id}]:[]};
+    if(sql.includes("SELECT") && sql.includes("accrual_cap_migrated = FALSE"))
+      return {rows:[...(d.users?d.users.values():[])]
+        .filter(u=>!u.accrual_cap_migrated).map(u=>({...u}))};
     if(sql.includes("lower(username)=lower($1)")){
       const found=[...(d.users?d.users.values():[])]
         .find(x=>(x.username||"").toLowerCase()===String(params[0]).toLowerCase());
@@ -48,7 +51,8 @@ class FakeClient{
           last_mining_collect:params[1],tap_day:"",tap_earned:0,tap_last_at:0,spins_used:0,
           refcount:0,ref_earned:0,welcome_claimed:false,age_claimed:false,stake_started:0,
           last_stake_collect:0,nft_counts:{},nft_free_used:false,packs:[],username:"",agent_no:0,
-          withdraw_wallet:"",withdraw_locked_until:0};
+          withdraw_wallet:"",withdraw_locked_until:0,
+          mining_frozen_accrued:null,stake_frozen_accrued:null,accrual_cap_migrated:true};
         if(d.users) d.users.set(params[0],u);
       }
       if(params[0]===123) d.user=u;
@@ -94,6 +98,12 @@ class FakeClient{
     }
     if(sql.includes("UPDATE ledger_users")){
       const u=(d.users&&d.users.get(params[0]))||d.user;
+      if(sql.includes("accrual_cap_migrated=TRUE")){
+        if(u.accrual_cap_migrated) return {rows:[],rowCount:0}; // once-only guard
+        u.mining_frozen_accrued=params[1]; u.stake_frozen_accrued=params[2];
+        u.accrual_cap_migrated=true;
+        return {rows:[],rowCount:1};
+      }
       if(sql.includes("agent_no=nextval")){
         if(!u.agent_no) u.agent_no=(d.seq=(d.seq||0)+1);
         return {rows:[{agent_no:u.agent_no}],rowCount:1};
@@ -105,16 +115,16 @@ class FakeClient{
       }
       if(sql.includes("welcome_claimed=TRUE")){u.balance+=params[1];u.welcome_claimed=true;}
       else if(sql.includes("age_claimed=TRUE")){u.balance+=params[1];u.age_claimed=true;}
-      else if(sql.includes("last_mining_collect=$3")){u.balance+=params[1];u.last_mining_collect=params[2];}
+      else if(sql.includes("last_mining_collect=$3")){u.balance+=params[1];u.last_mining_collect=params[2];u.mining_frozen_accrued=null;}
       else if(sql.includes("tap_day=$3")){u.balance+=params[1];u.tap_day=params[2];u.tap_earned=params[3];u.tap_last_at=params[4];}
       else if(sql.includes("spins_used=spins_used+1")){u.balance+=params[1];u.spins_used++;}
       else if(sql.includes("nft_free_used=TRUE")){u.nft_counts=JSON.parse(params[1]);u.nft_free_used=true;}
       else if(sql.includes("nft_counts=$3")){u.balance+=params[1];u.nft_counts=JSON.parse(params[2]);}
       else if(sql.includes("packs=$2")){u.packs=JSON.parse(params[1]);}
       else if(sql.includes("usdt=usdt+$3")){u.balance-=params[1];u.usdt+=params[2];}
-      else if(sql.includes("last_stake_collect=$3")){u.balance+=params[1];u.last_stake_collect=params[2];}
-      else if(sql.includes("staked=0")){u.balance+=params[1];u.staked=0;u.stake_started=0;u.last_stake_collect=0;}
-      else if(sql.includes("staked=staked+$2")){u.balance+=params[2]-params[1];u.staked+=params[1];if(!u.stake_started)u.stake_started=params[3];u.last_stake_collect=params[3];}
+      else if(sql.includes("last_stake_collect=$3")){u.balance+=params[1];u.last_stake_collect=params[2];u.stake_frozen_accrued=null;}
+      else if(sql.includes("staked=0")){u.balance+=params[1];u.staked=0;u.stake_started=0;u.last_stake_collect=0;u.stake_frozen_accrued=null;}
+      else if(sql.includes("staked=staked+$2")){u.balance+=params[2]-params[1];u.staked+=params[1];if(!u.stake_started)u.stake_started=params[3];u.last_stake_collect=params[3];u.stake_frozen_accrued=null;}
       else if(sql.includes("balance=balance+$2, staked=staked+$3")){
         u.balance+=params[1];u.staked+=params[2];u.usdt+=params[3];
         u.welcome_claimed=u.welcome_claimed||params[4];u.age_claimed=u.age_claimed||params[5];
@@ -123,7 +133,8 @@ class FakeClient{
         u.nft_free_used=u.nft_free_used||params[10];u.packs=JSON.parse(params[11]);
         if(!u.stake_started)u.stake_started=params[12];
         if(!u.last_stake_collect)u.last_stake_collect=params[13];
-        u.last_mining_collect=Math.max(u.last_mining_collect,params[14]);}
+        u.last_mining_collect=Math.max(u.last_mining_collect,params[14]);
+        if(u.stake_frozen_accrued==null)u.stake_frozen_accrued=params[15]??null;}
       else if(sql.includes("refcount=refcount+1")){u.balance+=params[1];u.refcount++;u.ref_earned+=params[1];}
       else if(sql.includes("balance=balance-$2")){u.balance-=params[1];}
       else if(sql.includes("balance=balance+$2")){u.balance+=params[1];}
@@ -217,15 +228,157 @@ test("staking math and stake/collect",async()=>{
   assert.equal(db.user.staked,5000000);
   db.user.last_stake_collect=NOW-86400;
   assert.equal(Math.floor(T.stakeAccrued(db.user,NOW)),5000); // Silver 0.10%/day
-  // New rule: profit below 10,000 cannot be collected; accrual stays intact.
+  // Staking collect minimum is now 1,000 (lowered with the 24h cap), so
+  // one day of Silver profit on 5M collects fine.
+  assert.equal(T.MIN_STAKE_COLLECT,1000);
+  assert.equal(T.MIN_COLLECT,10000,"mining collect minimum unchanged");
+  const c=await call("stake_collect");
+  assert.equal(c.result.amount,5000);
+  assert.equal(c.result.minimum,1000);
+  // Profit below 1,000 cannot be collected; accrual stays intact.
+  db.user.last_stake_collect=NOW-17279; // floor = 999 YAGENT at 5,000/day
+  assert.equal(Math.floor(T.stakeAccrued(db.user,NOW)),999);
   const balBefore=db.user.balance, clockBefore=db.user.last_stake_collect;
-  await assert.rejects(()=>call("stake_collect"),/10,000/);
+  await assert.rejects(()=>call("stake_collect"),/1,000/);
   assert.equal(db.user.balance,balBefore,"rejected collect changes no balance");
   assert.equal(db.user.last_stake_collect,clockBefore,"rejected collect keeps accrual clock");
   assert.equal(db.user.staked,5000000,"rejected collect keeps stake");
-  db.user.last_stake_collect=NOW-2*86400; // exactly 10,000 YAGENT profit
-  const c=await call("stake_collect");
-  assert.equal(c.result.amount,10000);
+  db.user.last_stake_collect=NOW-17280; // exactly 1,000 YAGENT profit
+  const c2=await call("stake_collect");
+  assert.equal(c2.result.amount,1000);
+});
+test("24h cap: mining and staking pause at one day, claim resets timer",async()=>{
+  let nowSec=NOW;
+  const db=setup({nowMs:()=>nowSec*1000});
+  await call("state"); db.user.balance=20000000;
+  await call("stake",{amount:5000000}); // Silver: 5,000/day; mining free: 50,000/day
+  // Pure formulas stop exactly at 24h, however long unclaimed.
+  assert.equal(T.ACCRUAL_CAP_SECONDS,86400);
+  assert.equal(T.miningAccrued({created_at:NOW-3*86400,last_mining_collect:NOW-3*86400,packs:[]},NOW),50000);
+  assert.equal(T.miningAccrued({created_at:NOW-86400,last_mining_collect:NOW-86400,packs:[]},NOW),50000);
+  assert.equal(T.miningAccrued({created_at:NOW-43200,last_mining_collect:NOW-43200,packs:[]},NOW),25000);
+  assert.equal(T.stakeAccrued({staked:5000000,stake_started:NOW-3*86400,last_stake_collect:NOW-3*86400},NOW),5000);
+  assert.equal(T.stakeAccrued({staked:5000000,stake_started:NOW-43200,last_stake_collect:NOW-43200},NOW),2500);
+  // Frozen transition amounts are rate-proof.
+  assert.equal(T.miningAccrued({created_at:NOW-9*86400,last_mining_collect:NOW-9*86400,
+    packs:[{earn:75000000,exp:NOW+86400}],mining_frozen_accrued:150000},NOW),150000);
+  assert.equal(T.stakeAccrued({staked:250000000,stake_started:NOW-9*86400,
+    last_stake_collect:NOW-9*86400,stake_frozen_accrued:15000},NOW),15000);
+  // 12h in: still growing; at 24h: paused at the one-day value.
+  db.user.last_mining_collect=NOW-43200; db.user.last_stake_collect=NOW-43200;
+  let st=await call("state");
+  assert.equal(st.state.mine_accrued,25000); assert.equal(st.state.acc,2500);
+  assert.equal(st.state.mine_paused,0); assert.equal(st.state.stake_paused,0);
+  assert.equal(st.state.mine_cap_at,NOW+43200);
+  assert.equal(st.state.stake_cap_at,NOW+43200);
+  nowSec=NOW+43200; // exactly the 24h mark
+  st=await callAt(nowSec,"state");
+  assert.equal(st.state.mine_accrued,50000); assert.equal(st.state.acc,5000);
+  assert.equal(st.state.mine_paused,1); assert.equal(st.state.stake_paused,1);
+  nowSec=NOW+3*86400; // two more days unclaimed: no growth at all
+  st=await callAt(nowSec,"state");
+  assert.equal(st.state.mine_accrued,50000,"mining frozen at 24h value");
+  assert.equal(st.state.acc,5000,"staking frozen at 24h value");
+  // Claim after >24h pays the capped amount and restarts both timers.
+  const balBefore=db.user.balance;
+  const m=await callAt(nowSec,"mining_collect");
+  assert.equal(m.result.amount,50000);
+  const c=await callAt(nowSec,"stake_collect");
+  assert.equal(c.result.amount,5000);
+  assert.equal(db.user.balance,balBefore+55000);
+  assert.equal(db.user.last_mining_collect,nowSec);
+  assert.equal(db.user.last_stake_collect,nowSec);
+  nowSec+=43200; // 12h after claiming: accruing again from zero
+  st=await callAt(nowSec,"state");
+  assert.equal(st.state.mine_accrued,25000); assert.equal(st.state.acc,2500);
+  assert.equal(st.state.mine_paused,0); assert.equal(st.state.stake_paused,0);
+});
+test("24h cap transition: pre-deploy >24h accrual preserved frozen until first claim",async()=>{
+  let nowSec=NOW;
+  const db=setup({nowMs:()=>nowSec*1000});
+  // A ledger row from before the cap shipped: 3 days unclaimed, not yet
+  // migrated. Mining 50,000/day -> 150,000; Silver stake 5,000/day -> 15,000.
+  db.users.set(123,{telegram_id:123,balance:10000000,staked:5000000,usdt:0,
+    created_at:NOW-30*86400,last_mining_collect:NOW-3*86400,tap_day:"",tap_earned:0,
+    tap_last_at:0,spins_used:0,refcount:0,ref_earned:0,welcome_claimed:true,
+    age_claimed:true,stake_started:NOW-30*86400,last_stake_collect:NOW-3*86400,
+    nft_counts:{},nft_free_used:false,packs:[],username:"oldtimer",agent_no:3,
+    withdraw_wallet:"",withdraw_locked_until:0,
+    mining_frozen_accrued:null,stake_frozen_accrued:null,accrual_cap_migrated:false});
+  let st=await call("state"); // first authenticated call runs the freeze
+  assert.equal(db.user.accrual_cap_migrated,true);
+  assert.equal(db.user.mining_frozen_accrued,150000,"full 3-day mining preserved");
+  assert.equal(db.user.stake_frozen_accrued,15000,"full 3-day profit preserved");
+  assert.equal(st.state.mine_accrued,150000); assert.equal(st.state.acc,15000);
+  assert.equal(st.state.mine_frozen_accrued,150000);
+  assert.equal(st.state.stake_frozen_accrued,15000);
+  assert.equal(st.state.mine_paused,1); assert.equal(st.state.stake_paused,1);
+  // Rate changes while paused must not move the frozen amounts: a huge
+  // hash pack and a Platinum-sized stake change nothing claimable.
+  db.user.packs=[{hp:1500,earn:75000000,exp:NOW+30*86400,pack:1000}];
+  db.user.staked=250000000;
+  nowSec=NOW+2*86400; // two more days pass: still frozen, no growth
+  st=await callAt(nowSec,"state");
+  assert.equal(st.state.mine_accrued,150000,"frozen mining ignores pack + time");
+  assert.equal(st.state.acc,15000,"frozen profit ignores tier + time");
+  // First claims pay the frozen amounts in full and clear the freeze.
+  const m=await callAt(nowSec,"mining_collect");
+  assert.equal(m.result.amount,150000);
+  assert.equal(db.user.mining_frozen_accrued,null);
+  const c=await callAt(nowSec,"stake_collect");
+  assert.equal(c.result.amount,15000);
+  assert.equal(db.user.stake_frozen_accrued,null);
+  // From here the plain 24h cap applies at the new rates.
+  db.user.packs=[]; db.user.staked=5000000;
+  nowSec+=2*86400;
+  st=await callAt(nowSec,"state");
+  assert.equal(st.state.mine_accrued,50000,"post-claim mining caps at 24h");
+  assert.equal(st.state.acc,5000,"post-claim staking caps at 24h");
+  assert.equal(st.state.mine_frozen_accrued,null);
+  assert.equal(st.state.stake_frozen_accrued,null);
+});
+test("24h cap transition: under-24h user keeps growing to the 24h mark",async()=>{
+  let nowSec=NOW;
+  const db=setup({nowMs:()=>nowSec*1000});
+  db.users.set(123,{telegram_id:123,balance:0,staked:5000000,usdt:0,
+    created_at:NOW-30*86400,last_mining_collect:NOW-43200,tap_day:"",tap_earned:0,
+    tap_last_at:0,spins_used:0,refcount:0,ref_earned:0,welcome_claimed:true,
+    age_claimed:true,stake_started:NOW-30*86400,last_stake_collect:NOW-43200,
+    nft_counts:{},nft_free_used:false,packs:[],username:"halftime",agent_no:4,
+    withdraw_wallet:"",withdraw_locked_until:0,
+    mining_frozen_accrued:null,stake_frozen_accrued:null,accrual_cap_migrated:false});
+  let st=await call("state");
+  assert.equal(db.user.accrual_cap_migrated,true);
+  assert.equal(db.user.mining_frozen_accrued,null,"no freeze under 24h");
+  assert.equal(db.user.stake_frozen_accrued,null);
+  assert.equal(st.state.mine_accrued,25000); assert.equal(st.state.acc,2500);
+  nowSec=NOW+43200; // reaches 24h since last collect
+  st=await callAt(nowSec,"state");
+  assert.equal(st.state.mine_accrued,50000); assert.equal(st.state.acc,5000);
+  nowSec=NOW+5*86400; // long past: paused at the 24h value, never re-frozen
+  st=await callAt(nowSec,"state");
+  assert.equal(st.state.mine_accrued,50000);
+  assert.equal(st.state.acc,5000);
+  assert.equal(db.user.mining_frozen_accrued,null,"crossing 24h after deploy does not freeze");
+});
+test("stake top-up auto-collects capped and frozen profit, no minimum",async()=>{
+  const db=setup(); await call("state"); db.user.balance=20000000;
+  await call("stake",{amount:5000000});
+  db.user.last_stake_collect=NOW-3*86400; // capped at one day: 5,000
+  const balBefore=db.user.balance;
+  const top=await call("stake",{amount:4000000});
+  assert.equal(top.result.accrued,5000,"top-up pays capped profit");
+  assert.equal(db.user.balance,balBefore+5000-4000000);
+  assert.equal(db.user.staked,9000000);
+  assert.equal(db.user.last_stake_collect,NOW,"timer restarts at top-up");
+  // Frozen transition profit is paid in full by a top-up, even below the
+  // 1,000 collect minimum (the rescue path for sub-1,000/day stakes).
+  db.user.stake_frozen_accrued=750;
+  const bal2=db.user.balance;
+  const top2=await call("stake",{amount:4000000});
+  assert.equal(top2.result.accrued,750,"top-up pays frozen profit in full");
+  assert.equal(db.user.balance,bal2+750-4000000);
+  assert.equal(db.user.stake_frozen_accrued,null,"freeze cleared by top-up");
 });
 test("minimum stake is 4,000,000 YAGENT",async()=>{
   const db=setup(); await call("state"); db.user.balance=10000000;

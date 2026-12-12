@@ -20,7 +20,8 @@ function blankUser(uid,created){
   return {telegram_id:uid,balance:0,staked:0,usdt:0,created_at:created,
     last_mining_collect:created,tap_day:"",tap_earned:0,tap_last_at:0,spins_used:0,
     refcount:0,ref_earned:0,welcome_claimed:false,age_claimed:false,stake_started:0,
-    last_stake_collect:0,nft_counts:{},nft_free_used:false,packs:[],agent_no:null};
+    last_stake_collect:0,nft_counts:{},nft_free_used:false,packs:[],agent_no:null,
+    mining_frozen_accrued:null,stake_frozen_accrued:null,accrual_cap_migrated:false};
 }
 class FakeClient{
   constructor(db){this.db=db;}
@@ -33,8 +34,17 @@ class FakeClient{
       return {rows:[...d.users.values()].filter(u=>!u.agent_no)
         .sort((a,b)=>a.created_at-b.created_at||a.telegram_id-b.telegram_id)
         .map(u=>({telegram_id:u.telegram_id}))};
+    if(sql.includes("SELECT") && sql.includes("accrual_cap_migrated = FALSE"))
+      return {rows:[...d.users.values()].filter(u=>!u.accrual_cap_migrated).map(u=>({...u}))};
+    if(sql.includes("accrual_cap_migrated=TRUE")){
+      const u=d.users.get(params[0]);
+      if(!u || u.accrual_cap_migrated) return {rows:[],rowCount:0};
+      u.mining_frozen_accrued=params[1]; u.stake_frozen_accrued=params[2];
+      u.accrual_cap_migrated=true;
+      return {rows:[],rowCount:1};
+    }
     if(sql.includes("INSERT INTO ledger_users")){
-      if(!d.users.has(params[0])) d.users.set(params[0],blankUser(params[0],params[1]));
+      if(!d.users.has(params[0])){ const nu=blankUser(params[0],params[1]); nu.accrual_cap_migrated=true; d.users.set(params[0],nu); }
       return {rows:[],rowCount:1};
     }
     if(sql.includes("SELECT * FROM ledger_users"))

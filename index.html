@@ -689,6 +689,7 @@
       <div class="bar" style="margin-top:14px"><i id="s-lvlbar" style="width:0%"></i></div>
       <div class="muted" id="s-lvlnext" style="font-size:12px"></div>
       <div class="row" style="margin-top:14px"><span class="k">Accrued profit</span><span class="profit-num" id="s-acc">0.00 YAGENT</span></div>
+      <div class="muted" id="stake-claim-window" style="text-align:center;margin-top:6px;font-size:12px">Claim within 24:00:00 before earning pauses</div>
     </div>
     <div class="card">
       <div style="font-size:18px;font-weight:800;margin-bottom:12px">⭐ Staking Levels</div>
@@ -706,7 +707,7 @@
       <button class="btn" id="stake-btn" onclick="stakeAmt()">Stake YAGENT</button>
       <div class="muted" id="stake-min-hint" style="text-align:center;margin-top:6px;font-size:12px">Minimum stake is 4,000,000 YAGENT</div>
       <button class="btn ghost" id="stake-collect-btn" onclick="act('collect')">Collect profit</button>
-      <div class="muted" id="stake-collect-hint" style="text-align:center;margin-top:6px;font-size:12px">Collect available at 10,000 YAGENT</div>
+      <div class="muted" id="stake-collect-hint" style="text-align:center;margin-top:6px;font-size:12px">Collect available at 1,000 YAGENT</div>
       <button class="btn ghost" onclick="act('unstake')">Unstake matured</button>
     </div>
   </section>
@@ -720,6 +721,7 @@
       <div class="muted" id="ton-wallet">GRAM wallet: not connected</div>
       <div class="mine-rows">
         <div class="row"><span class="k">Mined (uncollected)</span><span class="profit-num" id="m-acc">0.00 YAGENT</span></div>
+        <div class="muted" id="mine-claim-window" style="text-align:center;margin-top:6px;font-size:12px">Claim within 24:00:00 before earning pauses</div>
         <div class="row"><span class="k">Global mining progress</span><span class="v" id="m-prog-txt">0%</span></div>
       </div>
       <div class="bar"><i id="m-prog-bar" style="width:0%"></i></div>
@@ -736,7 +738,7 @@
         <div class="pack"><div class="hp">500 GH/s</div><span class="bonus">+50% BONUS</span><div class="earn">+35,000,000 YAGENT/day</div><div class="muted meta">750 GH/s effective · Active 15 days</div><button class="btn" onclick="buyHash(500)">Buy · 25 GRAM</button></div>
         <div class="pack wide"><div class="hp">1000 GH/s</div><span class="bonus">+50% BONUS</span><div class="earn">+75,000,000 YAGENT/day</div><div class="muted meta">1500 GH/s effective · Active 30 days</div><button class="btn" onclick="buyHash(1000)">Buy · 50 GRAM</button></div>
       </div>
-      <div class="muted buy-note">Price: 0.05 GRAM per GH/s · Buy 5 GRAM or more and get +50% bonus hash power.<br>Earnings run automatically. Collect once you have mined 10,000 YAGENT.</div>
+      <div class="muted buy-note">Price: 0.05 GRAM per GH/s · Buy 5 GRAM or more and get +50% bonus hash power.<br>Earnings run automatically. Collect at least every 24 hours — mining pauses after 24 hours uncollected.</div>
     </div>
   </section>
   <section class="view" id="v-nfts">
@@ -1286,7 +1288,11 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       refcount:st.refcount||0,synced_ref:st.synced_ref||st.ref_earned||0,
       nft_counts:st.nft_counts||{},nft_free_used:st.nft_free_used||0,packs:st.packs||[],
       hash:st.hash||1,earn_rate:st.earn_rate||50000,mine_last:st.mine_last||nowS(),
+      mine_frozen_accrued:(st.mine_frozen_accrued===undefined?null:st.mine_frozen_accrued),
+      mine_cap_at:st.mine_cap_at||0,mine_paused:st.mine_paused||0,
       stake_ts:st.stake_ts||0,last_collect:st.last_collect||0,
+      stake_frozen_accrued:(st.stake_frozen_accrued===undefined?null:st.stake_frozen_accrued),
+      stake_cap_at:st.stake_cap_at||0,stake_paused:st.stake_paused||0,
       agent_no:st.agent_no||0,agent_id:st.agent_id||"",username:st.username||"",joined_at:st.joined_at||0,
       withdraw_wallet:st.withdraw_wallet||"",withdraw_locked_until:st.withdraw_locked_until||0,hist:hist};
     ledgerReady=true; save(); render();
@@ -1405,16 +1411,63 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     return "";
   }
   function lvlOf(st){ if(st>=250000000)return["Platinum",0.002]; if(st>=50000000)return["Gold",0.0015]; if(st>=5000000)return["Silver",0.001]; return["Bronze",0.0005]; }
-  function accrued(){ if(!CS||!CS.st) return 0; const [,rate]=lvlOf(CS.st); const start=CS.last_collect||CS.stake_ts||nowS(); return CS.st*rate*Math.max(0,nowS()-start)/86400; }
+  // accrual-cap-start
+  /* 24-hour claim cap, mirroring api/ledger.js exactly: mining and
+     staking profit accrue at most 24h since the last collect, then pause
+     until claimed. A frozen transition amount from the server (accrued
+     before the cap shipped) is shown as-is and never grows or shrinks
+     with rate changes. The display never exceeds what the server pays. */
+  const ACCRUAL_CAP_SECONDS=86400;
+  const MIN_COLLECT=10000; // mining collect minimum
+  const MIN_STAKE_COLLECT=1000; // staking profit collect minimum
+  function cappedElapsed(start){ return Math.min(ACCRUAL_CAP_SECONDS,Math.max(0,nowS()-start)); }
+  function accrued(){
+    if(!CS) return 0;
+    if(CS.stake_frozen_accrued!==null&&CS.stake_frozen_accrued!==undefined)
+      return Number(CS.stake_frozen_accrued)||0;
+    if(!CS.st) return 0;
+    const [,rate]=lvlOf(CS.st);
+    const start=CS.last_collect||CS.stake_ts||nowS();
+    return CS.st*rate*cappedElapsed(start)/86400;
+  }
+  function mineAccrued(){
+    if(!CS) return 0;
+    if(CS.mine_frozen_accrued!==null&&CS.mine_frozen_accrued!==undefined)
+      return Number(CS.mine_frozen_accrued)||0;
+    const start=CS.mine_last||nowS();
+    return earnRate()*cappedElapsed(start)/86400;
+  }
+  function claimWindow(start,frozen){
+    if(frozen!==null&&frozen!==undefined)
+      return {paused:true,remaining:0,text:"⏸️ Paused — claim to resume earning"};
+    const remaining=(start||nowS())+ACCRUAL_CAP_SECONDS-nowS();
+    if(remaining<=0)
+      return {paused:true,remaining:0,text:"⏸️ Paused — claim to resume earning"};
+    const hh=String(Math.floor(remaining/3600)).padStart(2,"0"),
+      mm=String(Math.floor(remaining/60)%60).padStart(2,"0"),
+      ss=String(remaining%60).padStart(2,"0");
+    return {paused:false,remaining:remaining,
+      text:"⏳ Claim within "+hh+":"+mm+":"+ss+" before earning pauses"};
+  }
+  function miningClaimWindow(){
+    if(!CS) return {paused:false,remaining:ACCRUAL_CAP_SECONDS,text:""};
+    return claimWindow(CS.mine_last||nowS(),CS.mine_frozen_accrued);
+  }
+  function stakingClaimWindow(){
+    if(!CS||(!CS.st&&(CS.stake_frozen_accrued===null||CS.stake_frozen_accrued===undefined)))
+      return {paused:false,remaining:0,text:"Stake YAGENT to start earning profit."};
+    return claimWindow(CS.last_collect||CS.stake_ts||nowS(),CS.stake_frozen_accrued);
+  }
+  // accrual-cap-end
   const MINE_CAP=100000000000;
   const G_T0=Date.now();
   const PACK_EARN={10:500000,50:2750000,100:6000000,500:35000000,1000:75000000};
   const PACK_DAYS={10:7,50:7,100:15,500:15,1000:30};
   function activePacks(){ if(!CS||!CS.packs) return []; const n=nowS(); return CS.packs.filter(p=>p.exp>n); }
-  function earnRate(){ if(!CS) return 50000; return CS.earn_rate||50000; }
+  /* Live pack expiry, like the server: an expired pack stops counting
+     toward the displayed rate instead of overstating claimable mining. */
+  function earnRate(){ if(!CS) return 50000; return 50000+activePacks().reduce((s,p)=>s+Number(p.earn||0),0); }
   function hashNow(){ if(!CS) return 1; return CS.hash||1; }
-  function mineAccrued(){ if(!CS) return 0; const start=CS.mine_last||nowS(); return earnRate()*Math.max(0,nowS()-start)/86400; }
-  const MIN_COLLECT=10000;
   const MIN_STAKE=4000000;
   const MIN_SEND=10000000;
   function renderTransferButton(){
@@ -1445,14 +1498,26 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     }
   }
   window.renderStakeButton = renderStakeButton;
+  function paintClaimWindow(id,win){
+    const el=document.getElementById(id); if(!el) return;
+    el.textContent=!LOGGED_IN ? "Log in with Telegram — claim every 24 hours to keep earning." : win.text;
+    el.style.color=win.paused&&LOGGED_IN ? "#fbbf24" : "";
+    el.style.fontWeight=win.paused&&LOGGED_IN ? "700" : "";
+  }
   function renderCollectButtons(){
     renderStakeButton();
     const ma=Math.floor(mineAccrued()), mb=document.getElementById("mine-collect-btn"), mh=document.getElementById("mine-collect-hint");
+    const mw=miningClaimWindow(); paintClaimWindow("mine-claim-window",mw);
     if(mb){ const ok=ma>=MIN_COLLECT; mb.disabled=!ok; mb.style.opacity=ok?1:.55;
       if(mh) mh.textContent = ok ? "Ready to collect: "+fmt(ma)+" YAGENT" : "Collect available at 10,000 YAGENT · "+fmt(ma)+" / 10,000"; }
     const sa=Math.floor(accrued()), sb=document.getElementById("stake-collect-btn"), sh=document.getElementById("stake-collect-hint");
-    if(sb){ const ok=!!CS.st && sa>=MIN_COLLECT; sb.disabled=!ok; sb.style.opacity=ok?1:.55;
-      if(sh) sh.textContent = !CS.st ? "Stake YAGENT to start earning profit." : ok ? "Ready to collect: "+fmt(sa)+" YAGENT" : "Collect available at 10,000 YAGENT · "+fmt(sa)+" / 10,000"; }
+    const sw=stakingClaimWindow(); paintClaimWindow("stake-claim-window",sw);
+    if(sb){ const hasStake=!!CS&&(!!CS.st||(CS.stake_frozen_accrued!==null&&CS.stake_frozen_accrued!==undefined));
+      const ok=hasStake && sa>=MIN_STAKE_COLLECT; sb.disabled=!ok; sb.style.opacity=ok?1:.55;
+      if(sh) sh.textContent = !hasStake ? "Stake YAGENT to start earning profit."
+        : ok ? "Ready to collect: "+fmt(sa)+" YAGENT"
+        : sw.paused ? "Paused at "+fmt(sa)+" / 1,000 YAGENT — top up your stake to collect profit and resume"
+        : "Collect available at 1,000 YAGENT · "+fmt(sa)+" / 1,000"; }
   }
   function paintMineProgress(){ const t=document.getElementById("m-prog-txt"), b=document.getElementById("m-prog-bar"); if(!t||!b) return; const total=Math.min(MINE_CAP,(S.gmined||0)+(Date.now()-G_T0)/1000*Math.max(1,S.uc||1)*50000/86400); const pct=total/MINE_CAP*100; t.textContent=pct.toFixed(4)+"%"; b.style.width=Math.min(100,pct)+"%"; }
   function save(){ store.set("state_v1", JSON.stringify(CS)); }
@@ -2281,7 +2346,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   }
   setInterval(()=>{
     if(!CS) return;
-    if (CS.st){ const e=document.getElementById("s-acc"); if(e) e.textContent = accrued().toFixed(2)+" YAGENT"; }
+    { const e=document.getElementById("s-acc"); if(e) e.textContent = accrued().toFixed(2)+" YAGENT"; }
     const m=document.getElementById("m-acc"); if(m) m.textContent = mineAccrued().toFixed(2)+" YAGENT"; paintMineProgress();
     renderCollectButtons(); paintWithdrawWallet();
   }, 200);
@@ -2292,7 +2357,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       if(a==="claim"){ const d=await ledger("welcome"); addHist("🎁","Welcome bonus","+2,000,000 YAGENT","staking"); save(); render(); rewardPop({title:"Welcome Bonus!", amount:2000000, source:"Welcome Bonus", sub:"Balance: "+fmt(CS.bal)+" YAGENT"}); }
       else if(a==="claim_age"){ const d=await ledger("age"); addHist("🎂","Telegram age reward","+"+fmt(d.result.amount)+" YAGENT","staking"); save(); render(); rewardPop({title:"Age Reward Claimed!", amount:d.result.amount, source:"Telegram Age", sub:"Balance: "+fmt(CS.bal)+" YAGENT"}); }
       else if(a==="stake_all"){ if(CS.bal<1){toastErr("Your balance is empty, nothing to stake yet.");return;} if(CS.bal<MIN_STAKE){toastErr("Minimum stake is 4,000,000 YAGENT. Your balance is "+fmt(CS.bal)+" YAGENT.");return;} const amt=CS.bal; await ledger("stake",{amount:amt}); addHist("🔒","Staked",fmt(amt)+" YAGENT","staking"); save(); render(); rewardPop({title:"Staking Success!", amount:amt, amountLabel:"Staked", kind:"info", source:"Staking", sub:fmt(amt)+" YAGENT staked for 30 days"}); }
-      else if(a==="collect"){ if(Math.floor(accrued())<MIN_COLLECT){ toastErr("Collect available at 10,000 YAGENT. You have earned "+fmt(Math.floor(accrued()))+" YAGENT profit so far."); return; } const d=await ledger("stake_collect"); addHist("💰","Staking profit collected","+"+fmt(d.result.amount)+" YAGENT","staking"); save(); render(); rewardPop({title:"Profit Collected!", amount:d.result.amount, source:"Staking Profit", sub:"Balance: "+fmt(CS.bal)+" YAGENT"}); }
+      else if(a==="collect"){ if(Math.floor(accrued())<MIN_STAKE_COLLECT){ toastErr("Collect available at 1,000 YAGENT. You have earned "+fmt(Math.floor(accrued()))+" YAGENT profit so far."); return; } const d=await ledger("stake_collect"); addHist("💰","Staking profit collected","+"+fmt(d.result.amount)+" YAGENT","staking"); save(); render(); rewardPop({title:"Profit Collected!", amount:d.result.amount, source:"Staking Profit", sub:"Balance: "+fmt(CS.bal)+" YAGENT"}); }
       else if(a==="unstake"){ const d=await ledger("unstake"); addHist("🔓","Unstaked",fmt(d.result.amount)+" YAGENT","staking"); save(); render(); rewardPop({title:"Unstaked!", amount:d.result.amount, source:"Unstake", sub:"Balance: "+fmt(CS.bal)+" YAGENT"}); }
     }catch(e){}
   };
@@ -2974,7 +3039,8 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     // Fresh server ledger: old CloudStorage balance is NOT migrated.
     CS={bal:0,st:0,usdt:0,claimed:0,ch:0,age_claimed:0,tap_earned:0,tap_day:todayWIB(),
       spins_used:0,refcount:0,synced_ref:0,nft_counts:{},nft_free_used:0,packs:[],
-      hash:1,earn_rate:50000,mine_last:nowS(),stake_ts:0,last_collect:0,
+      hash:1,earn_rate:50000,mine_last:nowS(),mine_frozen_accrued:null,mine_cap_at:0,mine_paused:0,
+      stake_ts:0,last_collect:0,stake_frozen_accrued:null,stake_cap_at:0,stake_paused:0,
       agent_no:0,agent_id:"",username:"",joined_at:0,
       withdraw_wallet:"",withdraw_locked_until:0,hist:oldHist};
     render();

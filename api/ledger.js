@@ -10,6 +10,7 @@ const CHANNEL = process.env.REQUIRED_CHANNEL || "@yagentcoin";
 const MIN_WITHDRAW = 10000000;
 const MIN_COLLECT = 10000;
 const MIN_STAKE = 4000000;
+const MIN_SEND = 10000000;
 const RESERVATION_TTL = 3600;
 /* Claim-signer public key (same keypair the bot signs withdraw claims with).
    The bot signs migration / internal-credit / reservation-consume payloads
@@ -546,7 +547,17 @@ async function handle(body) {
     }
     else if (action==="transfer_preview") {
       /* Read-only recipient lookup for the Send confirmation dialog.
-         Reveals only the public @username + Agent ID of a member. */
+         Reveals only the public @username + Agent ID of a member.
+         If the client passes an amount, the 10M send minimum is
+         enforced here too, so the preview never blesses a below-minimum
+         amount that the transfer itself would reject. */
+      const amtRaw=Number(body.amount);
+      if (body.amount!==undefined && body.amount!==null && body.amount!=="") {
+        if (!Number.isSafeInteger(amtRaw)||amtRaw<1)
+          throw httpErr(400,"bad_amount","Enter a whole YAGENT amount to send.");
+        if (amtRaw<MIN_SEND)
+          throw httpErr(409,"below_minimum",`Minimum send is ${MIN_SEND.toLocaleString("en-US")} YAGENT.`);
+      }
       const toRaw=String(body.username||"").trim().replace(/^@/,"");
       const to=toRaw?(await client.query(
         `SELECT telegram_id, username, agent_no FROM ledger_users
@@ -554,7 +565,7 @@ async function handle(body) {
       if (!to) throw httpErr(404,"recipient_not_found",
         "Recipient not found. Check the @username — the member must have chosen a username in Agent ID first.");
       result={found:true,username:to.username,agent_id:agentIdOf(to),
-        is_self:Number(to.telegram_id)===uid};
+        is_self:Number(to.telegram_id)===uid,minimum:MIN_SEND};
       message=`@${to.username} found.`;
     }
     else if (action==="username_check") {
@@ -769,7 +780,9 @@ async function handle(body) {
       await upd("UPDATE ledger_users SET balance=balance-$2,usdt=usdt+$3 WHERE telegram_id=$1",[uid,amt,amt/400000]);
       message=`⇄ Swapped ${amt.toLocaleString("en-US")} YAGENT to USDT.`;
     } else if (action==="transfer") {
-      /* Member-to-member send by @username. One balance pool: the ledger
+      /* Member-to-member send by @username. Minimum send is
+         MIN_SEND (10,000,000 YAGENT), enforced here and in
+         transfer_preview. One balance pool: the ledger
          has a single server-side balance, and withdraw_reserve already
          treats that whole balance as withdrawable (min 10,000,000), so
          received YAGENT behaves exactly like any other earned balance —
@@ -782,6 +795,8 @@ async function handle(body) {
       if (!Number.isSafeInteger(amtRaw)||amtRaw<1)
         throw httpErr(400,"bad_amount","Enter a whole YAGENT amount to send.");
       const amt=amtRaw;
+      if (amt<MIN_SEND)
+        throw httpErr(400,"below_minimum",`Minimum send is ${MIN_SEND.toLocaleString("en-US")} YAGENT.`);
       if (!toRaw)
         throw httpErr(400,"recipient_not_found",
           "Recipient not found. Check the @username — the member must have chosen a username in Agent ID first.");
@@ -853,5 +868,5 @@ module.exports = async (req,res) => {
       message:status>=500&&!e.code?"Server ledger error. Try again later.":e.message});
   }
 };
-module.exports._test={validateInitData,validateTelegramLogin,issueWebSession,validateWebSession,spinPrize,nftTier,ageYears,ageReward,miningAccrued,stakeAccrued,publicState,handle,verifyPayment,verifySigner,validWallet,agentIdOf,checkUsernameFormat,MIN_STAKE,MIN_COLLECT,MIN_WITHDRAW,
+module.exports._test={validateInitData,validateTelegramLogin,issueWebSession,validateWebSession,spinPrize,nftTier,ageYears,ageReward,miningAccrued,stakeAccrued,publicState,handle,verifyPayment,verifySigner,validWallet,agentIdOf,checkUsernameFormat,MIN_STAKE,MIN_COLLECT,MIN_WITHDRAW,MIN_SEND,
   setDeps(d){deps=d||{};},config};

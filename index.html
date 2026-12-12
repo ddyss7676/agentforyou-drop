@@ -887,9 +887,10 @@
       <input class="swap-in" id="transfer-to" type="text" placeholder="username" maxlength="20" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
       <div class="addr-hint" id="transfer-to-hint">The member must have chosen a username in Agent ID first.</div>
       <div class="row" style="margin-top:10px"><span class="k">Amount · YAGENT (whole)</span></div>
-      <input class="swap-in" id="transfer-amt" type="number" min="1" step="1" placeholder="0">
+      <input class="swap-in" id="transfer-amt" type="number" min="10000000" step="1" placeholder="Minimum 10,000,000" oninput="renderTransferButton()">
+      <div class="muted" id="transfer-min-hint" style="text-align:center;margin-top:6px;font-size:12px">Minimum send is 10,000,000 YAGENT</div>
       <button class="btn" style="margin-top:8px;padding:8px;font-size:13px" onclick="transferMax()">Max</button>
-      <button class="btn" onclick="reviewTransfer()">Review send</button>
+      <button class="btn" id="transfer-review-btn" onclick="reviewTransfer()">Review send</button>
       <button class="btn" style="background:#fff;color:#92400e;border:1px solid #fde68a" onclick="closeTransfer()">Close</button>
     </div>
   </div>
@@ -900,6 +901,7 @@
       <div class="un-confirm-name" id="transfer-confirm-to">@username</div>
       <div class="row" style="margin-top:12px"><span class="k">Recipient Agent ID</span><span class="v" id="transfer-confirm-agent">—</span></div>
       <div class="row"><span class="k">Amount</span><span class="v" id="transfer-confirm-amt">0 YAGENT</span></div>
+      <div class="row"><span class="k">Minimum send</span><span class="v" id="transfer-confirm-min">10,000,000 YAGENT ✓</span></div>
       <div class="row"><span class="k">Balance after</span><span class="v" id="transfer-confirm-after">0 YAGENT</span></div>
       <button class="btn" id="transfer-confirm-btn" onclick="confirmTransfer()">✈️ Confirm send</button>
       <button class="btn ghost" onclick="closeTransferConfirm()">Cancel</button>
@@ -1306,6 +1308,21 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   function mineAccrued(){ if(!CS) return 0; const start=CS.mine_last||nowS(); return earnRate()*Math.max(0,nowS()-start)/86400; }
   const MIN_COLLECT=10000;
   const MIN_STAKE=4000000;
+  const MIN_SEND=10000000;
+  function renderTransferButton(){
+    const inp=document.getElementById("transfer-amt"), btn=document.getElementById("transfer-review-btn"), hint=document.getElementById("transfer-min-hint");
+    if(!inp||!btn) return;
+    const amt=Math.floor(parseFloat(inp.value)||0);
+    const ok=amt>=MIN_SEND;
+    btn.disabled=!ok; btn.style.opacity=ok?1:.55;
+    if(hint){
+      if(!CS) hint.textContent="Minimum send is 10,000,000 YAGENT";
+      else if(CS.bal<MIN_SEND) hint.textContent="Minimum send is 10,000,000 YAGENT · your balance is "+fmt(CS.bal)+" — earn more first";
+      else if(ok) hint.textContent="Ready to send: "+fmt(amt)+" YAGENT";
+      else hint.textContent="Minimum send is 10,000,000 YAGENT · "+fmt(amt)+" / 10,000,000";
+    }
+  }
+  window.renderTransferButton = renderTransferButton;
   function renderStakeButton(){
     const inp=document.getElementById("stake-amt"), btn=document.getElementById("stake-btn"), hint=document.getElementById("stake-min-hint");
     if(!inp||!btn) return;
@@ -2344,9 +2361,10 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     if(!CS) return;
     document.getElementById("transfer-bal").textContent = fmt(CS.bal)+" YAGENT";
     document.getElementById("transfer-modal").classList.add("open");
+    renderTransferButton();
   };
   window.closeTransfer = function(){ document.getElementById("transfer-modal").classList.remove("open"); };
-  window.transferMax = function(){ if(!CS) return; document.getElementById("transfer-amt").value=CS.bal; };
+  window.transferMax = function(){ if(!CS) return; document.getElementById("transfer-amt").value=CS.bal; renderTransferButton(); };
   window.reviewTransfer = async function(){
     if(!CS) return;
     const to=document.getElementById("transfer-to").value.trim().replace(/^@/,"");
@@ -2354,15 +2372,17 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     const amt=Number(amtRaw);
     if (!to){ toastErr("Enter the recipient's @username"); return; }
     if (!amtRaw || !Number.isInteger(amt) || amt<1){ toastErr("Enter a whole YAGENT amount to send"); return; }
+    if (amt<MIN_SEND){ toastErr("Minimum send is 10,000,000 YAGENT"); return; }
     if (amt>CS.bal){ toastErr("Insufficient YAGENT balance"); return; }
     let d;
-    try{ d=await ledger("transfer_preview",{username:to}); }
+    try{ d=await ledger("transfer_preview",{username:to, amount:amt}); }
     catch(e){ return; }
     if (d.result.is_self){ toastErr("You cannot send YAGENT to yourself"); return; }
     pendingTransfer={username:d.result.username, agent_id:d.result.agent_id, amount:amt};
     document.getElementById("transfer-confirm-to").textContent="@"+d.result.username;
     document.getElementById("transfer-confirm-agent").textContent=d.result.agent_id||"—";
     document.getElementById("transfer-confirm-amt").textContent=fmt(amt)+" YAGENT";
+    document.getElementById("transfer-confirm-min").textContent="10,000,000 YAGENT ✓";
     document.getElementById("transfer-confirm-after").textContent=fmt(CS.bal-amt)+" YAGENT";
     document.getElementById("transfer-confirm-modal").classList.add("open");
   };

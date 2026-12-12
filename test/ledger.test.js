@@ -212,6 +212,7 @@ test("staking math and stake/collect",async()=>{
 test("minimum stake is 4,000,000 YAGENT",async()=>{
   const db=setup(); await call("state"); db.user.balance=10000000;
   assert.equal(T.MIN_STAKE,4000000);
+  assert.equal(T.MIN_SEND,10000000);
   const balBefore=db.user.balance;
   await assert.rejects(()=>call("stake",{amount:3999999}),/Minimum stake is 4,000,000/);
   assert.equal(db.user.balance,balBefore,"rejected stake changes no balance");
@@ -275,7 +276,7 @@ test("transfer by @username: atomic, validated, recipient history",async()=>{
   db.user.balance=1000000;
   // recipient not found (preview and send agree)
   await assert.rejects(()=>call("transfer_preview",{username:"nobody"}),/Recipient not found/);
-  await assert.rejects(()=>call("transfer",{username:"nobody",amount:100}),/Recipient not found/);
+  await assert.rejects(()=>call("transfer",{username:"nobody",amount:10000000}),/Recipient not found/);
   // preview is case-insensitive and shows the recipient Agent ID
   const pv=await call("transfer_preview",{username:"@budi_x"});
   assert.equal(pv.result.username,"Budi_X");
@@ -285,32 +286,39 @@ test("transfer by @username: atomic, validated, recipient history",async()=>{
   db.user.username="SenderOne";
   const pvSelf=await call("transfer_preview",{username:"senderone"});
   assert.equal(pvSelf.result.is_self,true);
-  await assert.rejects(()=>call("transfer",{username:"senderone",amount:100}),/yourself/);
+  await assert.rejects(()=>call("transfer",{username:"senderone",amount:10000000}),/yourself/);
   // bad amounts
   await assert.rejects(()=>call("transfer",{username:"Budi_X",amount:0}),/whole YAGENT/);
   await assert.rejects(()=>call("transfer",{username:"Budi_X",amount:-5}),/whole YAGENT/);
   await assert.rejects(()=>call("transfer",{username:"Budi_X",amount:1.5}),/whole YAGENT/);
   // insufficient: neither balance moves
   const balBefore=db.user.balance, recBefore=db.users.get(456).balance;
-  await assert.rejects(()=>call("transfer",{username:"Budi_X",amount:1000001}),/Insufficient/);
+  await assert.rejects(()=>call("transfer",{username:"Budi_X",amount:10000001}),/Insufficient/);
   assert.equal(db.user.balance,balBefore,"rejected transfer changes no sender balance");
   assert.equal(db.users.get(456).balance,recBefore,"rejected transfer changes no recipient balance");
-  // success: sender debited, recipient credited, both in one transaction
-  const ok=await call("transfer",{username:"budi_x",amount:250000},"send-key-1");
-  assert.equal(ok.result.amount,250000);
+  // below the 10M send minimum: preview and transfer both refuse,
+  // and neither balance moves
+  await assert.rejects(()=>call("transfer_preview",{username:"Budi_X",amount:9999999}),/Minimum send is 10,000,000 YAGENT/);
+  await assert.rejects(()=>call("transfer",{username:"Budi_X",amount:9999999}),/Minimum send is 10,000,000 YAGENT/);
+  assert.equal(db.user.balance,balBefore,"below-minimum transfer changes no sender balance");
+  assert.equal(db.users.get(456).balance,recBefore,"below-minimum transfer changes no recipient balance");
+  // success: exactly the 10M minimum, sender debited, recipient credited
+  db.user.balance=20000000;
+  const ok=await call("transfer",{username:"budi_x",amount:10000000},"send-key-1");
+  assert.equal(ok.result.amount,10000000);
   assert.equal(ok.result.to_username,"Budi_X");
   assert.equal(ok.result.to_agent_id,"YAGENT-000007");
-  assert.equal(ok.result.balance_after,750000);
-  assert.equal(db.user.balance,750000);
-  assert.equal(db.users.get(456).balance,250000);
+  assert.equal(ok.result.balance_after,10000000);
+  assert.equal(db.user.balance,10000000);
+  assert.equal(db.users.get(456).balance,10000000);
   // idempotent retry with the same key: no double debit or credit
-  await call("transfer",{username:"budi_x",amount:250000},"send-key-1");
-  assert.equal(db.user.balance,750000,"retried transfer debits once");
-  assert.equal(db.users.get(456).balance,250000,"retried transfer credits once");
+  await call("transfer",{username:"budi_x",amount:10000000},"send-key-1");
+  assert.equal(db.user.balance,10000000,"retried transfer debits once");
+  assert.equal(db.users.get(456).balance,10000000,"retried transfer credits once");
   // recipient sees the incoming transfer on their next state load
   const st=await callAs(456,"state");
   assert.equal(st.result.transfers.length,1);
-  assert.equal(st.result.transfers[0].amount,250000);
+  assert.equal(st.result.transfers[0].amount,10000000);
   assert.equal(st.result.transfers[0].from_display,"@SenderOne");
   // received funds are plain balance: once the 10M withdraw minimum is
   // met they can be withdrawn like any other balance (no new class)

@@ -487,6 +487,69 @@ async function verifyPayment(txHash, amountNano, now) {
   throw httpErr(400,"payment_not_found","Payment transaction not found yet. Wait a few seconds and try again.");
 }
 
+/* Server-authoritative Transaction History: the same rows for the
+   Telegram mini app and the web version, from ledger_entries (every
+   mutating action already records one) plus withdraw_reservations.
+   Only the authenticated user's own rows; meta is whitelisted so no
+   counterparty telegram_id or other internal field ever leaves.
+   Tap batches are collapsed per WIB day so they cannot push every
+   other transaction out of the 50-row window. */
+const HISTORY_TYPES=["welcome","age","mining_collect","tap","spin","stake",
+  "stake_collect","unstake","nft_draw","nft_burn","hash_buy",
+  "withdraw_reserve","migration","swap","transfer","transfer_in",
+  "referral","withdraw_refund"];
+const HISTORY_META_KEYS=["amount","to_username","to_agent_id","from_display",
+  "from_agent_id","tier","name","prize","hp","earn","days","bonus","price",
+  "wallet","usdt","accrued","balance","staked","index"];
+function historyMeta(meta){
+  const out={};
+  for (const k of HISTORY_META_KEYS)
+    if (meta && meta[k]!==undefined && meta[k]!==null) out[k]=meta[k];
+  return out;
+}
+async function fetchHistory(client, uid){
+  const main=(await client.query(
+    `/*hist-main*/ SELECT id, idempotency_key, type, amount, meta, created_at
+     FROM ledger_entries
+     WHERE telegram_id=$1 AND type=ANY($2::text[]) AND type<>'tap'
+     ORDER BY id DESC LIMIT 50`,[uid,HISTORY_TYPES])).rows;
+  const taps=(await client.query(
+    `/*hist-tap*/ SELECT id, amount, created_at FROM ledger_entries
+     WHERE telegram_id=$1 AND type='tap' ORDER BY id DESC LIMIT 1000`,[uid])).rows;
+  const byDay=new Map();
+  for (const r of taps){
+    const day=todayWIB(Number(r.created_at)*1000);
+    const cur=byDay.get(day);
+    if (cur){ cur.amount+=Number(r.amount); cur.meta.batches++; }
+    else byDay.set(day,{id:Number(r.id),key:"tap:"+day,type:"tap",
+      amount:Number(r.amount),meta:{batches:1},created_at:Number(r.created_at)});
+  }
+  const rows=main.map(r=>({id:Number(r.id),key:r.idempotency_key,type:r.type,
+      amount:Number(r.amount),meta:historyMeta(r.meta),
+      created_at:Number(r.created_at)}))
+    .concat([...byDay.values()])
+    .sort((a,b)=>(b.created_at-a.created_at)||(b.id-a.id))
+    .slice(0,50)
+    .map(({id,...rest})=>rest);
+  const withdrawals=(await client.query(
+    `/*hist-withdraw*/ SELECT id, amount, wallet, status, created_at, expires_at
+     FROM withdraw_reservations WHERE telegram_id=$1
+     ORDER BY created_at DESC, id DESC LIMIT 20`,[uid])).rows
+    .map(r=>({id:r.id,amount:Number(r.amount),wallet:r.wallet,status:r.status,
+      created_at:Number(r.created_at),expires_at:Number(r.expires_at)}));
+  return {history:rows,withdrawals};
+}
+function attachHistory(result, h){
+  result.history=h.history;
+  result.withdrawals=h.withdrawals;
+  /* Back-compat: older clients merge result.transfers for Received. */
+  result.transfers=h.history.filter(r=>r.type==="transfer_in").slice(0,20)
+    .map(r=>({key:r.key,amount:r.amount,created_at:r.created_at,
+      from_display:(r.meta||{}).from_display||"",
+      from_agent_id:(r.meta||{}).from_agent_id||""}));
+  return result;
+}
+
 /* Bot-only actions, authenticated by the claim signer's Ed25519 signature
    (the bot holds the private key; no DATABASE_URL or extra secret in bot). */
 async function handleBot(body, action, now) {
@@ -626,8 +689,9 @@ async function handle(body) {
       const prev=(await client.query(
         "SELECT type,amount,meta FROM ledger_entries WHERE idempotency_key=$1",[idem])).rows[0];
       if (prev) {
+        const result=attachHistory({...prev.meta}, await fetchHistory(client,uid));
         await client.query("COMMIT");
-        return {ok:true,state:publicState(u,now),result:prev.meta||{},message:"Already processed."};
+        return {ok:true,state:publicState(u,now),result,message:"Already processed."};
       }
     }
     let amount=0, result={}, message="OK";
@@ -635,16 +699,8 @@ async function handle(body) {
     const reload=async()=>{ u=(await client.query("SELECT * FROM ledger_users WHERE telegram_id=$1",[uid])).rows[0]; };
 
     if (action==="state") {
-      /* Incoming member-to-member transfers, so the recipient's own
-         device can show "Received …" in Transaction History on its next
-         state load (the sender's device records its own entry locally). */
-      const rows=(await client.query(
-        `SELECT idempotency_key, amount, meta, created_at FROM ledger_entries
-         WHERE telegram_id=$1 AND type='transfer_in' ORDER BY id DESC LIMIT 20`,[uid])).rows;
-      result.transfers=rows.map(r=>({key:r.idempotency_key,
-        amount:Number(r.amount), created_at:Number(r.created_at),
-        from_display:(r.meta||{}).from_display||"",
-        from_agent_id:(r.meta||{}).from_agent_id||""}));
+      /* History is attached below from the server ledger, identical
+         for mini app and web. */
     }
     else if (action==="transfer_preview") {
       /* Read-only recipient lookup for the Send confirmation dialog.
@@ -882,7 +938,7 @@ async function handle(body) {
       const hp=Number(body.pack)+pack.bonus;
       const packs=[...activePacks(u,now),{hp,earn:pack.earn,exp:now+pack.days*86400,pack:Number(body.pack)}];
       await upd("UPDATE ledger_users SET packs=$2::jsonb WHERE telegram_id=$1",[uid,JSON.stringify(packs)]);
-      result={hp,earn:pack.earn,days:pack.days,bonus:pack.bonus};
+      result={hp,earn:pack.earn,days:pack.days,bonus:pack.bonus,price:pack.price};
       message=`⚡ Hash power added: +${hp} GH/s for ${pack.days} days.`;
     } else if (action==="withdraw_reserve") {
       /* Withdrawals only ever go to the saved GRAM address, enforced here
@@ -1037,6 +1093,11 @@ async function handle(body) {
         [idem,uid,action,amount,JSON.stringify(result),now]);
       await reload();
     }
+    /* State loads and every mutating action return the synced history,
+       so the client is correct immediately without a reload. Plain
+       profile reads (username check etc.) skip it. */
+    if (action==="state" || !plain)
+      attachHistory(result, await fetchHistory(client,uid));
     await client.query("COMMIT");
     return {ok:true,state:publicState(u,now),result,message,
       ...(webSessionOut?{webSession:webSessionOut,webUser:user}:{})};
@@ -1069,5 +1130,5 @@ module.exports = async (req,res) => {
       message:status>=500&&!e.code?"Server ledger error. Try again later.":e.message});
   }
 };
-module.exports._test={validateInitData,validateTelegramLogin,issueWebSession,validateWebSession,spinPrize,nftTier,ageYears,ageReward,miningAccrued,stakeAccrued,publicState,handle,verifyPayment,verifySigner,validWallet,walletRaw,agentIdOf,checkUsernameFormat,MIN_STAKE,MIN_COLLECT,MIN_STAKE_COLLECT,ACCRUAL_CAP_SECONDS,MIN_WITHDRAW,MIN_SEND,CARD_MAX_PNG_BYTES,WITHDRAW_WALLET_LOCK_SECONDS,
+module.exports._test={validateInitData,validateTelegramLogin,issueWebSession,validateWebSession,spinPrize,nftTier,ageYears,ageReward,miningAccrued,stakeAccrued,publicState,handle,verifyPayment,verifySigner,validWallet,walletRaw,agentIdOf,checkUsernameFormat,MIN_STAKE,MIN_COLLECT,MIN_STAKE_COLLECT,ACCRUAL_CAP_SECONDS,MIN_WITHDRAW,MIN_SEND,CARD_MAX_PNG_BYTES,WITHDRAW_WALLET_LOCK_SECONDS,HISTORY_TYPES,fetchHistory,
   setDeps(d){deps=d||{};},config};

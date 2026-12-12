@@ -56,6 +56,7 @@ class FakeClient{
     }
     if(sql.includes("SELECT * FROM ledger_users"))
       return {rows:[{...d.users.get(params[0])}]};
+    if(sql.includes("/*hist-")) return {rows:[]}; // synced history: empty in this suite
     if(sql.includes("FROM withdraw_reservations")) return {rows:[]};
     if(sql.includes("agent_no=nextval")){
       const u=d.users.get(params[0]);

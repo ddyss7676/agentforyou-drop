@@ -30,6 +30,31 @@ class FakeClient{
         .find(x=>(x.username||"").toLowerCase()===String(params[0]).toLowerCase());
       return {rows:found?[{telegram_id:found.telegram_id,username:found.username,agent_no:found.agent_no||0}]:[]};
     }
+    if(sql.includes("/*hist-main*/")){
+      const types=params[1];
+      const rows=[...d.entries.values()]
+        .map((e,i)=>({...e,_i:i}))
+        .filter(e=>e.telegram_id===params[0]&&types.includes(e.type)&&e.type!=="tap")
+        .sort((a,b)=>b._i-a._i).slice(0,50)
+        .map(e=>({id:e._i+1,idempotency_key:e.key,type:e.type,amount:e.amount,meta:e.meta,created_at:e.created_at}));
+      return {rows};
+    }
+    if(sql.includes("/*hist-tap*/")){
+      const rows=[...d.entries.values()]
+        .map((e,i)=>({...e,_i:i}))
+        .filter(e=>e.telegram_id===params[0]&&e.type==="tap")
+        .sort((a,b)=>b._i-a._i).slice(0,1000)
+        .map(e=>({id:e._i+1,amount:e.amount,created_at:e.created_at}));
+      return {rows};
+    }
+    if(sql.includes("/*hist-withdraw*/")){
+      const rows=[...d.reservations.values()]
+        .filter(r=>r.telegram_id===params[0])
+        .sort((a,b)=>b.created_at-a.created_at).slice(0,20)
+        .map(r=>({id:r.id,amount:r.amount,wallet:r.wallet,status:r.status,
+          created_at:r.created_at,expires_at:r.expires_at}));
+      return {rows};
+    }
     if(sql.includes("SELECT") && sql.includes("type='transfer_in'")){
       const rows=[...d.entries.values()].filter(e=>e.type==="transfer_in"&&e.telegram_id===params[0])
         .slice(-20).reverse().map(e=>({idempotency_key:e.key,amount:e.amount,meta:e.meta,created_at:e.created_at}));
@@ -649,4 +674,51 @@ test("card_upload hosts the Agent ID PNG at a stable real URL",async()=>{
   await assert.rejects(()=>call("card_upload",{image:"data:image/png;base64,"+Buffer.from("hello world, not a png at all, padding padding").toString("base64")}),/not a PNG|valid size/);
   await assert.rejects(()=>call("card_upload",{image:"data:image/png;base64,"+Buffer.alloc(T.CARD_MAX_PNG_BYTES+1).toString("base64")}),/valid size/);
   await assert.rejects(()=>call("card_upload",{image:"not-a-data-url"}),/PNG image/);
+});
+
+test("synced history: own rows only, types/order, tap aggregation, withdrawals",async()=>{
+  const db=setup(); await call("state");
+  // Another user's rows must never leak into this user's history.
+  db.entries.set("other-1",{type:"welcome",amount:500000,meta:{},telegram_id:999,key:"other-1",created_at:NOW-5000});
+  db.entries.set("noise-1",{type:"migrate",amount:123,meta:{},telegram_id:123,key:"noise-1",created_at:NOW-4000});
+  const w=await call("welcome");
+  assert.ok(Array.isArray(w.result.history),"mutating action returns history immediately");
+  assert.equal(w.result.history[0].type,"welcome");
+  assert.equal(w.result.history[0].amount,500000);
+  assert.ok(!w.result.history.some(r=>r.type==="migrate"),"migrate duplicate excluded");
+  // Tap batches collapse into one row per WIB day.
+  await call("tap",{count:100});
+  await call("tap",{count:100});
+  db.user.balance=20000000;
+  const st=await call("stake",{amount:500000});
+  const types=st.result.history.map(r=>r.type);
+  assert.equal(types[0],"stake","newest first");
+  assert.equal(types.filter(t=>t==="tap").length,1,"tap batches aggregated");
+  assert.equal(st.result.history.find(r=>r.type==="tap").amount,200);
+  assert.ok(types.includes("welcome"));
+  // State load returns the identical history (mini app = web).
+  const s1=await call("state"), s2=await call("state");
+  assert.deepEqual(s1.result.history,st.result.history);
+  assert.deepEqual(s2.result.history,s1.result.history);
+  assert.ok(Array.isArray(s1.result.withdrawals));
+  // Withdraw reservation appears in history + withdrawals, own rows only.
+  db.user.withdraw_wallet=WALLET;
+  const wd=await call("withdraw_reserve",{amount:10000000});
+  assert.equal(wd.result.history[0].type,"withdraw_reserve");
+  assert.equal(wd.result.history[0].amount,-10000000);
+  assert.equal(wd.result.withdrawals.length,1);
+  assert.equal(wd.result.withdrawals[0].status,"reserved");
+  assert.equal(wd.result.withdrawals[0].amount,10000000);
+  const other=await callAs(999,"state");
+  assert.ok(other.result.history.every(r=>r.key!=="other-1"||r.type==="welcome"));
+  assert.equal(other.result.withdrawals.length,0,"no other user's withdrawals");
+  // Meta whitelist: counterparty telegram_id never leaves the server.
+  db.entries.set("in-1",{type:"transfer_in",amount:10000000,
+    meta:{from_uid:456,from_display:"@Ani",from_agent_id:"YAGENT-000002"},
+    telegram_id:123,key:"in-1",created_at:NOW+10});
+  const s3=await call("state");
+  const tin=s3.result.history.find(r=>r.type==="transfer_in");
+  assert.equal(tin.meta.from_display,"@Ani");
+  assert.equal(tin.meta.from_uid,undefined,"from_uid stripped");
+  assert.equal(s3.result.transfers[0].from_display,"@Ani","transfers back-compat");
 });

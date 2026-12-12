@@ -674,6 +674,7 @@
         <button data-f="transfer" onclick="setHistFilter('transfer')">✈️ Send</button>
         <button data-f="received" onclick="setHistFilter('received')">📥 Received</button>
         <button data-f="staking" onclick="setHistFilter('staking')">🔒 Staking</button>
+        <button data-f="reward" onclick="setHistFilter('reward')">🎁 Rewards</button>
         <button data-f="nft" onclick="setHistFilter('nft')">🎴 NFT Draws</button>
         <button data-f="purchase" onclick="setHistFilter('purchase')">🛒 Purchases</button>
       </div>
@@ -1288,6 +1289,8 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   function idemKey(){ return (crypto.randomUUID?crypto.randomUUID():"k"+Date.now()+"-"+Math.random().toString(16).slice(2)); }
   function applyServerState(st){
     const hist=(CS&&CS.hist)||[];
+    const withdrawals=(CS&&CS.withdrawals)||[];
+    const serverHist=!!(CS&&CS.serverHist);
     CS={bal:st.bal||0,st:st.st||0,usdt:st.usdt||0,claimed:st.claimed||0,ch:0,age_claimed:st.age_claimed||0,
       tap_earned:st.tap_earned||0,tap_day:st.tap_day||todayWIB(),spins_used:st.spins_used||0,
       refcount:st.refcount||0,synced_ref:st.synced_ref||st.ref_earned||0,
@@ -1299,7 +1302,8 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       stake_frozen_accrued:(st.stake_frozen_accrued===undefined?null:st.stake_frozen_accrued),
       stake_cap_at:st.stake_cap_at||0,stake_paused:st.stake_paused||0,
       agent_no:st.agent_no||0,agent_id:st.agent_id||"",username:st.username||"",joined_at:st.joined_at||0,
-      withdraw_wallet:st.withdraw_wallet||"",withdraw_locked_until:st.withdraw_locked_until||0,hist:hist};
+      withdraw_wallet:st.withdraw_wallet||"",withdraw_locked_until:st.withdraw_locked_until||0,hist:hist,
+      withdrawals:withdrawals,serverHist:serverHist};
     if(st.welcome){ S.welcome=st.welcome;
       const wel=document.getElementById("wel"); if(wel) wel.textContent=fmt(S.welcome)+" YAGENT"; }
     ledgerReady=true; save(); render();
@@ -1336,7 +1340,10 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       throw new Error(d.message||d.error||"ledger_error"); }
     ledgerBanner(false);
     if(!(opts&&opts.deferState)) applyServerState(d.state);
-    if (d.result && Array.isArray(d.result.transfers)) mergeTransferHistory(d.result.transfers);
+    if (d.result && Array.isArray(d.result.history))
+      applyServerHistory(d.result.history, d.result.withdrawals);
+    else if (d.result && Array.isArray(d.result.transfers))
+      mergeTransferHistory(d.result.transfers);
     return d;
   }
   /* Incoming member transfers from the server state: merge once into the
@@ -1378,6 +1385,69 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     CS.hist.sort((a,b)=>(Number(b.t)||0)-(Number(a.t)||0));
     if (CS.hist.length>50) CS.hist.length=50;
     save(); renderHist();
+  }
+  /* Server-authoritative history: state and every mutating action return
+     the same ledger rows for mini app and web, replacing local history
+     so both surfaces show identical Transaction History. Staking holds
+     ONLY stake / stake_collect / unstake; welcome, age, spin, referral
+     and tap are Rewards, never Staking. */
+  function serverHistEntry(r){
+    if(!r || !r.type) return null;
+    const amt=Math.abs(Number(r.amount)||0), meta=r.meta||{};
+    const plus="+"+fmt(amt)+" YAGENT", minus="-"+fmt(amt)+" YAGENT";
+    const base={t:Number(r.created_at||0)*1000||Date.now(),key:"srv:"+(r.key||"")};
+    switch(r.type){
+      case "stake": return {...base,icon:"🔒",label:"Staked",amount:fmt(amt)+" YAGENT",cat:"staking"};
+      case "stake_collect": return {...base,icon:"💰",label:"Staking profit collected",amount:plus,cat:"staking"};
+      case "unstake": return {...base,icon:"🔓",label:"Unstaked",amount:fmt(amt)+" YAGENT",cat:"staking"};
+      case "mining_collect": return {...base,icon:"⛏️",label:"Mining collected",amount:plus,cat:"mining"};
+      case "nft_draw": return {...base,icon:"🎴",label:(meta.name||"NFT")+" NFT draw",
+        amount:meta.prize?("Burn for "+fmt(meta.prize)+" YAGENT"):"",cat:"nft"};
+      case "nft_burn": return {...base,icon:"🔥",label:(meta.name||"NFT")+" NFT burned",amount:plus,cat:"nft"};
+      case "hash_buy": return {...base,icon:"🛒",label:"Hash power +"+(meta.hp||0)+" GH/s",
+        amount:meta.price?(meta.price+" GRAM"):"",cat:"purchase"};
+      case "transfer": return {...base,icon:"✈️",
+        label:"Sent "+fmt(amt)+" YAGENT to @"+(meta.to_username||"member"),amount:minus,cat:"transfer"};
+      case "transfer_in": return {...base,icon:"📥",
+        label:"Received "+fmt(amt)+" YAGENT from "+(meta.from_display||"a member"),amount:plus,cat:"received"};
+      case "welcome": return {...base,icon:"🎁",label:"Welcome bonus",amount:plus,cat:"reward"};
+      case "age": return {...base,icon:"🎂",label:"Telegram age reward",amount:plus,cat:"reward"};
+      case "spin": return {...base,icon:"🎡",label:"Lucky Spin",amount:plus,cat:"reward"};
+      case "referral": return {...base,icon:"👥",label:"Referral bonus",amount:plus,cat:"reward"};
+      case "tap": return {...base,icon:"👆",label:"Tap & Earn",amount:plus,cat:"reward"};
+      case "withdraw_refund": return {...base,icon:"↩️",label:"Withdraw refunded",amount:plus,cat:"reward"};
+      case "migration": return {...base,icon:"📦",label:"Balance migrated",amount:plus,cat:"reward"};
+      case "withdraw_reserve": return {...base,icon:"💸",label:"Withdraw",amount:minus,cat:"withdraw"};
+      case "swap": return {...base,icon:"⇄",label:"Swapped to USDT",amount:minus,cat:"swap"};
+      default: return null;
+    }
+  }
+  function applyServerHistory(history,withdrawals){
+    if(!CS || !Array.isArray(history)) return;
+    CS.hist=history.map(serverHistEntry).filter(Boolean).slice(0,50);
+    if(Array.isArray(withdrawals)) CS.withdrawals=withdrawals;
+    CS.serverHist=true;
+    save(); renderHist();
+  }
+  /* Legacy local entries (pre-sync) were miscategorized: welcome, age
+     and spin were stored as "staking". Reclassify by label/icon so the
+     Staking filter is clean even before the first server sync. */
+  function legacyHistCat(x){
+    if(!x) return "other";
+    if(isReceivedHist(x)) return "received";
+    const label=String(x.label||""), icon=x.icon||"";
+    if(icon==="🎁"||icon==="🎂"||icon==="🎡"||icon==="👥"||icon==="👆"||icon==="↩️"||
+       /welcome bonus|telegram age|lucky spin|referral|tap & earn/i.test(label)) return "reward";
+    if(icon==="🔒"||icon==="💰"||icon==="🔓"||
+       /^(staked|unstaked|staking profit)/i.test(label)||
+       (x.cat==="staking" && /stak/i.test(label))) return "staking";
+    if(icon==="⛏️"||/mining/i.test(label)) return "mining";
+    if(icon==="🎴"||icon==="🔥"||/nft/i.test(label)) return "nft";
+    if(icon==="🛒"||/hash power/i.test(label)) return "purchase";
+    if(icon==="💸"||/^withdraw/i.test(label)) return "withdraw";
+    if(icon==="✈️"||/^sent /i.test(label)) return "transfer";
+    if(x.cat && x.cat!=="staking") return x.cat;
+    return "other";
   }
   // received-history-end
   window.webLogin = async function(auth){
@@ -1528,7 +1598,10 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   }
   function paintMineProgress(){ const t=document.getElementById("m-prog-txt"), b=document.getElementById("m-prog-bar"); if(!t||!b) return; const total=Math.min(MINE_CAP,(S.gmined||0)+(Date.now()-G_T0)/1000*Math.max(1,S.uc||1)*50000/86400); const pct=total/MINE_CAP*100; t.textContent=pct.toFixed(4)+"%"; b.style.width=Math.min(100,pct)+"%"; }
   function save(){ store.set("state_v1", JSON.stringify(CS)); }
-  function addHist(icon,label,amount,cat){ if(!CS) return; CS.hist=CS.hist||[]; CS.hist.unshift({t:Date.now(),icon:icon,label:label,amount:amount,cat:cat||""}); if(CS.hist.length>50) CS.hist.length=50; }
+  /* Local fallback only: once server history has synced, the action's
+     own response already carries its server row, so a local copy would
+     duplicate it. */
+  function addHist(icon,label,amount,cat){ if(!CS||CS.serverHist) return; CS.hist=CS.hist||[]; CS.hist.unshift({t:Date.now(),icon:icon,label:label,amount:amount,cat:cat||""}); if(CS.hist.length>50) CS.hist.length=50; }
   // hist-render-start
   /* Display limit only: every Transaction History filter shows the 5 most
      recent transactions. Stored history (CS.hist, capped at 50) is NOT
@@ -1541,7 +1614,10 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   }
   let histFilter="all";
   function escHist(s){ return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;"); }
-  function histCat(x){ if(isReceivedHist(x)) return "received"; if(x.cat) return x.cat; if(x.icon==="⛏️") return "mining"; if(x.icon==="🎴") return "nft"; if(x.icon==="🛒") return "purchase"; if(x.icon==="📥") return "received"; return "staking"; }
+  function histCat(x){
+    if(x && typeof x.key==="string" && x.key.indexOf("srv:")===0 && x.cat) return x.cat;
+    return legacyHistCat(x);
+  }
   window.setHistFilter=function(f){ histFilter=f; document.querySelectorAll(".hist-filters button").forEach(b=>b.classList.toggle("act",b.dataset.f===f)); renderHist(); };
   function renderHist(){
     const el=document.getElementById("hist-list"); if(!el) return;
@@ -1573,7 +1649,30 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
         (e[5]===""||/^[0-9a-fA-F]{64}$/.test(e[5]||""))).slice(0,20);
     }catch(err){ return []; }
   }
-  function withdrawStatusLabel(code){ return code==="c"?"Confirmed":code==="e"?"Expired":code==="n"?"Needs check":"Pending"; }
+  function withdrawStatusLabel(code){ return code==="c"?"Confirmed":code==="e"?"Expired":code==="n"?"Needs check":code==="r"?"Refunded":code==="x"?"Processing":"Pending"; }
+  /* Server withdraw reservations (mini app + web identical) merged with
+     the bot's whist rows when present (mini app only): whist carries the
+     on-chain hash/status, so it wins on a match; server alone never
+     claims Confirmed — consumed means the bot signed, i.e. Processing. */
+  function mergeWithdrawRows(serverRows,whistRows){
+    const walletCore=w=>String(w||"").slice(2,44);
+    const rows=(serverRows||[]).map(r=>({amount:Number(r.amount),wallet:r.wallet,
+      code:r.status==="consumed"?"x":r.status==="refunded"?"r":"n",
+      created:Number(r.created_at)||0,hash:""}));
+    for(const e of whistRows||[]){
+      const w={amount:e[0],wallet:e[1],code:e[2],created:e[3],hash:(e[5]||"").toLowerCase()};
+      let best=-1,bestDiff=Infinity;
+      rows.forEach((r,i)=>{
+        if(r.amount===w.amount && walletCore(r.wallet)===walletCore(w.wallet)){
+          const diff=Math.abs(r.created-w.created);
+          if(diff<=86400 && diff<bestDiff){ best=i; bestDiff=diff; }
+        }
+      });
+      if(best>=0) rows[best]={...rows[best],code:w.code,hash:w.hash||rows[best].hash};
+      else rows.push(w);
+    }
+    return rows.sort((a,b)=>b.created-a.created);
+  }
   function shortAddr(a){ return a.length>14 ? a.slice(0,6)+"…"+a.slice(-4) : a; }
   function shortHash(h){ return h.length>18 ? h.slice(0,8)+"…"+h.slice(-6) : h; }
   function explorerUrl(hash){ return /^[0-9a-fA-F]{64}$/.test(hash||"") ? "https://tonviewer.com/transaction/"+hash.toLowerCase() : ""; }
@@ -1590,15 +1689,17 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   // withdraw-render-start
   function renderWithdrawHistory(){
     const el=document.getElementById("hist-list"); if(!el) return;
-    const rows=latestHistRows(parseWithdrawHistory(q.get("whist")||""),e=>e[3]);
+    const merged=mergeWithdrawRows((CS&&CS.withdrawals)||[],
+      parseWithdrawHistory(q.get("whist")||""));
+    const rows=latestHistRows(merged,e=>e.created);
     if(!rows.length){ el.innerHTML='<div class="muted">No withdrawals yet.</div>'; return; }
     el.innerHTML=rows.map(e=>{
-      const amount=e[0], wallet=e[1], code=e[2], created=e[3], hash=(e[5]||"").toLowerCase();
+      const amount=e.amount, wallet=e.wallet, code=e.code, created=e.created, hash=e.hash||"";
       const d=new Date(created*1000);
       const when=isNaN(d)?"—":d.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})+" · "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"});
       let html='<div class="wdhist-row"><div class="wdhist-top"><span class="hist-ico">💸</span>'+
         '<span class="wdhist-amt">-'+fmt(amount)+' YAGENT</span>'+
-        '<span class="wdhist-status '+code+'">'+withdrawStatusLabel(code)+'</span></div>'+
+        '<span class="wdhist-status '+(code==="r"?"e":code==="x"?"n":code)+'">'+withdrawStatusLabel(code)+'</span></div>'+
         '<div class="wdhist-meta">To '+shortAddr(wallet)+'<br>'+when;
       if(hash) html+='<br>Hash <span class="wdhist-hash">'+shortHash(hash)+'</span>';
       html+='</div>';
@@ -2361,8 +2462,8 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     if(!CS) return;
     try{
       if(a==="task_channel"){ toast("Join the channel, then tap Claim welcome bonus."); return; }
-      if(a==="claim"){ const d=await ledger("welcome"); const wamt=(d.result&&d.result.amount)||S.welcome; addHist("🎁","Welcome bonus","+"+fmt(wamt)+" YAGENT","staking"); save(); render(); rewardPop({title:"Welcome Bonus!", amount:wamt, source:"Welcome Bonus", sub:"Balance: "+fmt(CS.bal)+" YAGENT"}); }
-      else if(a==="claim_age"){ const d=await ledger("age"); addHist("🎂","Telegram age reward","+"+fmt(d.result.amount)+" YAGENT","staking"); save(); render(); rewardPop({title:"Age Reward Claimed!", amount:d.result.amount, source:"Telegram Age", sub:"Balance: "+fmt(CS.bal)+" YAGENT"}); }
+      if(a==="claim"){ const d=await ledger("welcome"); const wamt=(d.result&&d.result.amount)||S.welcome; addHist("🎁","Welcome bonus","+"+fmt(wamt)+" YAGENT","reward"); save(); render(); rewardPop({title:"Welcome Bonus!", amount:wamt, source:"Welcome Bonus", sub:"Balance: "+fmt(CS.bal)+" YAGENT"}); }
+      else if(a==="claim_age"){ const d=await ledger("age"); addHist("🎂","Telegram age reward","+"+fmt(d.result.amount)+" YAGENT","reward"); save(); render(); rewardPop({title:"Age Reward Claimed!", amount:d.result.amount, source:"Telegram Age", sub:"Balance: "+fmt(CS.bal)+" YAGENT"}); }
       else if(a==="stake_all"){ if(CS.bal<1){toastErr("Your balance is empty, nothing to stake yet.");return;} if(CS.bal<MIN_STAKE){toastErr("Minimum stake is 500,000 YAGENT. Your balance is "+fmt(CS.bal)+" YAGENT.");return;} const amt=CS.bal; await ledger("stake",{amount:amt}); addHist("🔒","Staked",fmt(amt)+" YAGENT","staking"); save(); render(); rewardPop({title:"Staking Success!", amount:amt, amountLabel:"Staked", kind:"info", source:"Staking", sub:fmt(amt)+" YAGENT staked for 30 days"}); }
       else if(a==="collect"){ if(Math.floor(accrued())<MIN_STAKE_COLLECT){ toastErr("Collect available at 100 YAGENT. You have earned "+fmt(Math.floor(accrued()))+" YAGENT profit so far."); return; } const d=await ledger("stake_collect"); addHist("💰","Staking profit collected","+"+fmt(d.result.amount)+" YAGENT","staking"); save(); render(); rewardPop({title:"Profit Collected!", amount:d.result.amount, source:"Staking Profit", sub:"Balance: "+fmt(CS.bal)+" YAGENT"}); }
       else if(a==="unstake"){ const d=await ledger("unstake"); addHist("🔓","Unstaked",fmt(d.result.amount)+" YAGENT","staking"); save(); render(); rewardPop({title:"Unstaked!", amount:d.result.amount, source:"Unstake", sub:"Balance: "+fmt(CS.bal)+" YAGENT"}); }
@@ -2391,7 +2492,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     setTimeout(()=>{
       spinning=false;
       const tile=track.children[target]; if(tile) tile.classList.add("win");
-      applyServerState(d.state); addHist("🎡","Lucky Spin","+"+fmt(prize)+" YAGENT","staking"); save(); render();
+      applyServerState(d.state); addHist("🎡","Lucky Spin","+"+fmt(prize)+" YAGENT","reward"); save(); render();
       rewardPop({title:"You Won!", amount:prize, source:"Lucky Spin", sub:"Balance: "+fmt(CS.bal)+" YAGENT"});
     }, 4600);
   }

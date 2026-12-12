@@ -51,7 +51,7 @@ test("splash markup: Neon logo hero, wordmark, bar, before app content", () => {
   assert.ok(splash >= 0 && head > splash, "splash is first in body");
   assert.match(html, /class="splash-logo" src="yagent-logo\.png" alt="YAGENT"/);
   assert.match(html, /<div class="splash-word">YAGENT<\/div>/);
-  assert.match(html, /Loading your rewards/);
+  assert.match(html, /Loading YAGENT Apps/);
   assert.match(html, /class="splash-bar"><i><\/i>/);
   assert.match(html, /class="splash-ring r1"/);
   assert.match(html, /class="splash-orbit"/);

@@ -9,6 +9,7 @@ const REF_BONUS = 500000;
 const CHANNEL = process.env.REQUIRED_CHANNEL || "@yagentcoin";
 const MIN_WITHDRAW = 10000000;
 const MIN_COLLECT = 10000;
+const MIN_STAKE = 5000000;
 const RESERVATION_TTL = 3600;
 /* Claim-signer public key (same keypair the bot signs withdraw claims with).
    The bot signs migration / internal-credit / reservation-consume payloads
@@ -617,6 +618,7 @@ async function handle(body) {
     } else if (action==="stake") {
       const amt=Math.floor(Number(body.amount));
       if (!Number.isSafeInteger(amt)||amt<1) throw httpErr(400,"bad_amount","Enter a YAGENT amount to stake.");
+      if (amt<MIN_STAKE) throw httpErr(400,"below_minimum",`Minimum stake is ${MIN_STAKE.toLocaleString("en-US")} YAGENT.`);
       const acc=Math.floor(stakeAccrued(u,now));
       if (amt>Number(u.balance)+acc) throw httpErr(409,"insufficient","Insufficient YAGENT balance.");
       amount=amt; result={amount:amt,accrued:acc};
@@ -784,5 +786,5 @@ module.exports = async (req,res) => {
       message:status>=500&&!e.code?"Server ledger error. Try again later.":e.message});
   }
 };
-module.exports._test={validateInitData,validateTelegramLogin,issueWebSession,validateWebSession,spinPrize,nftTier,ageYears,ageReward,miningAccrued,stakeAccrued,publicState,handle,verifyPayment,verifySigner,validWallet,agentIdOf,checkUsernameFormat,
+module.exports._test={validateInitData,validateTelegramLogin,issueWebSession,validateWebSession,spinPrize,nftTier,ageYears,ageReward,miningAccrued,stakeAccrued,publicState,handle,verifyPayment,verifySigner,validWallet,agentIdOf,checkUsernameFormat,MIN_STAKE,MIN_COLLECT,MIN_WITHDRAW,
   setDeps(d){deps=d||{};},config};

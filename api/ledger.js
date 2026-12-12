@@ -495,7 +495,7 @@ async function handle(body) {
   const idem=String((body&&body.idempotencyKey)||"");
   /* Username reads/writes are profile settings, not ledger movements: no
      idempotency entry is recorded for them. */
-  const plain=["state","username_check","set_username"].includes(action);
+  const plain=["state","username_check","set_username","transfer_preview"].includes(action);
   if (!plain && !/^[A-Za-z0-9_-]{8,128}$/.test(idem))
     throw httpErr(400,"bad_idempotency_key","Missing request key. Try again.");
   const client=await getPool().connect();
@@ -532,7 +532,31 @@ async function handle(body) {
     const upd=async(sql,params)=>{ await client.query(sql,params); };
     const reload=async()=>{ u=(await client.query("SELECT * FROM ledger_users WHERE telegram_id=$1",[uid])).rows[0]; };
 
-    if (action==="state") { /* no mutation */ }
+    if (action==="state") {
+      /* Incoming member-to-member transfers, so the recipient's own
+         device can show "Received …" in Transaction History on its next
+         state load (the sender's device records its own entry locally). */
+      const rows=(await client.query(
+        `SELECT idempotency_key, amount, meta, created_at FROM ledger_entries
+         WHERE telegram_id=$1 AND type='transfer_in' ORDER BY id DESC LIMIT 20`,[uid])).rows;
+      result.transfers=rows.map(r=>({key:r.idempotency_key,
+        amount:Number(r.amount), created_at:Number(r.created_at),
+        from_display:(r.meta||{}).from_display||"",
+        from_agent_id:(r.meta||{}).from_agent_id||""}));
+    }
+    else if (action==="transfer_preview") {
+      /* Read-only recipient lookup for the Send confirmation dialog.
+         Reveals only the public @username + Agent ID of a member. */
+      const toRaw=String(body.username||"").trim().replace(/^@/,"");
+      const to=toRaw?(await client.query(
+        `SELECT telegram_id, username, agent_no FROM ledger_users
+         WHERE lower(username)=lower($1) LIMIT 1`,[toRaw])).rows[0]:null;
+      if (!to) throw httpErr(404,"recipient_not_found",
+        "Recipient not found. Check the @username — the member must have chosen a username in Agent ID first.");
+      result={found:true,username:to.username,agent_id:agentIdOf(to),
+        is_self:Number(to.telegram_id)===uid};
+      message=`@${to.username} found.`;
+    }
     else if (action==="username_check") {
       /* Authenticated availability check; reveals nothing about other users.
          A username is chosen once, before the Agent ID card is issued, and
@@ -744,6 +768,49 @@ async function handle(body) {
       amount=-amt; result={amount:amt,usdt:amt/400000};
       await upd("UPDATE ledger_users SET balance=balance-$2,usdt=usdt+$3 WHERE telegram_id=$1",[uid,amt,amt/400000]);
       message=`⇄ Swapped ${amt.toLocaleString("en-US")} YAGENT to USDT.`;
+    } else if (action==="transfer") {
+      /* Member-to-member send by @username. One balance pool: the ledger
+         has a single server-side balance, and withdraw_reserve already
+         treats that whole balance as withdrawable (min 10,000,000), so
+         received YAGENT behaves exactly like any other earned balance —
+         no new withdrawable class is created and no new balance is
+         minted; this only moves existing balance between two users.
+         Atomic: sender debit + recipient credit + both ledger entries
+         happen in this request's transaction, or none of them do. */
+      const toRaw=String(body.username||"").trim().replace(/^@/,"");
+      const amtRaw=Number(body.amount);
+      if (!Number.isSafeInteger(amtRaw)||amtRaw<1)
+        throw httpErr(400,"bad_amount","Enter a whole YAGENT amount to send.");
+      const amt=amtRaw;
+      if (!toRaw)
+        throw httpErr(400,"recipient_not_found",
+          "Recipient not found. Check the @username — the member must have chosen a username in Agent ID first.");
+      const to=(await client.query(
+        `SELECT telegram_id, username, agent_no FROM ledger_users
+         WHERE lower(username)=lower($1) LIMIT 1 FOR UPDATE`,[toRaw])).rows[0];
+      if (!to)
+        throw httpErr(404,"recipient_not_found",
+          "Recipient not found. Check the @username — the member must have chosen a username in Agent ID first.");
+      const toUid=Number(to.telegram_id);
+      if (toUid===uid)
+        throw httpErr(409,"cannot_send_self","You cannot send YAGENT to yourself.");
+      if (amt>Number(u.balance))
+        throw httpErr(409,"insufficient","Insufficient YAGENT balance.");
+      const fromDisplay=u.username ? "@"+u.username
+        : (user.username ? "@"+user.username : (user.first_name||"A YAGENT member"));
+      const toAgentId=agentIdOf(to);
+      amount=-amt;
+      result={amount:amt,to_username:to.username,to_agent_id:toAgentId,
+        balance_after:Number(u.balance)-amt};
+      await upd("UPDATE ledger_users SET balance=balance-$2 WHERE telegram_id=$1",[uid,amt]);
+      await upd("UPDATE ledger_users SET balance=balance+$2 WHERE telegram_id=$1",[toUid,amt]);
+      /* Recipient-side entry: the generic insert below records the
+         sender's side (type 'transfer', negative amount). */
+      await client.query(`INSERT INTO ledger_entries(idempotency_key,telegram_id,type,amount,meta,created_at)
+        VALUES($1,$2,$3,$4,$5::jsonb,$6)`,
+        [idem+"-to",toUid,"transfer_in",amt,JSON.stringify({from_uid:uid,from_display:fromDisplay,
+          from_agent_id:agentIdOf(u),to_username:to.username,key:idem}),now]);
+      message=`✈️ Sent ${amt.toLocaleString("en-US")} YAGENT to @${to.username}.`;
     } else {
       throw httpErr(400,"unknown_action","Unknown action.");
     }

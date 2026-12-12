@@ -65,6 +65,7 @@
   .tile span.ic-send{background:linear-gradient(135deg,#fbbf24,#f97316)}
   .tile span.ic-swap{background:linear-gradient(135deg,#8b5cf6,#3b82f6);box-shadow:0 8px 18px #6366f155}
   .tile span.ic-dep{background:linear-gradient(135deg,#10b981,#14b8a6);box-shadow:0 8px 18px #10b98155}
+  .tile span.ic-transfer{background:linear-gradient(135deg,#10b981,#0ea5e9);box-shadow:0 8px 18px #0ea5e955}
   .tile span svg{width:25px;height:25px;position:relative;z-index:1}
   .tile span::after{content:"";position:absolute;inset:0;background:linear-gradient(120deg,transparent 30%,#ffffff55 50%,transparent 70%);transform:translateX(-120%);animation:shine 3.5s infinite}
   @keyframes shine{0%{transform:translateX(-120%)}40%,100%{transform:translateX(120%)}}
@@ -516,7 +517,7 @@
     <div class="tiles rise d2">
       <button class="tile" onclick="openSend()"><span class="ic-send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg></span>Withdraw</button>
       <button class="tile" onclick="openSwap()"><span class="ic-swap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg></span>Swap</button>
-      <button class="tile" onclick="soon()"><span class="ic-dep"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 21h14"/></svg></span>Deposit</button>
+      <button class="tile" onclick="openTransfer()"><span class="ic-transfer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg></span>Send</button>
     </div>
     <div class="card rise d3">
       <div class="tap-title"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg>Tap &amp; Earn</div>
@@ -572,6 +573,7 @@
         <button data-f="all" class="act" onclick="setHistFilter('all')">All</button>
         <button data-f="mining" onclick="setHistFilter('mining')">⛏️ Mining</button>
         <button data-f="withdraw" onclick="setHistFilter('withdraw')">💸 Withdraw</button>
+        <button data-f="transfer" onclick="setHistFilter('transfer')">✈️ Send</button>
         <button data-f="staking" onclick="setHistFilter('staking')">🔒 Staking</button>
         <button data-f="nft" onclick="setHistFilter('nft')">🎴 NFT Draws</button>
         <button data-f="purchase" onclick="setHistFilter('purchase')">🛒 Purchases</button>
@@ -835,6 +837,33 @@
       <button class="btn" style="margin-top:8px;padding:8px;font-size:13px" onclick="sendMax()">Max</button>
       <button class="btn" onclick="withdrawYagent()">Withdraw</button>
       <button class="btn" style="background:#fff;color:#92400e;border:1px solid #fde68a" onclick="closeSend()">Close</button>
+    </div>
+  </div>
+  <div class="modal" id="transfer-modal">
+    <div class="modal-card">
+      <div style="font-size:20px;font-weight:800">✈️ Send YAGENT</div>
+      <div class="muted" style="margin-top:4px">Send to another member by their @username. No fee.</div>
+      <div class="row" style="margin-top:12px"><span class="k">Your balance</span><span class="v" id="transfer-bal">0 YAGENT</span></div>
+      <div class="row" style="margin-top:10px"><span class="k">Recipient @username</span></div>
+      <input class="swap-in" id="transfer-to" type="text" placeholder="username" maxlength="20" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+      <div class="addr-hint" id="transfer-to-hint">The member must have chosen a username in Agent ID first.</div>
+      <div class="row" style="margin-top:10px"><span class="k">Amount · YAGENT (whole)</span></div>
+      <input class="swap-in" id="transfer-amt" type="number" min="1" step="1" placeholder="0">
+      <button class="btn" style="margin-top:8px;padding:8px;font-size:13px" onclick="transferMax()">Max</button>
+      <button class="btn" onclick="reviewTransfer()">Review send</button>
+      <button class="btn" style="background:#fff;color:#92400e;border:1px solid #fde68a" onclick="closeTransfer()">Close</button>
+    </div>
+  </div>
+  <div class="modal" id="transfer-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="transfer-confirm-title">
+    <div class="modal-card">
+      <div style="font-size:20px;font-weight:800" id="transfer-confirm-title">Send this YAGENT?</div>
+      <div class="muted" style="font-size:13px;line-height:1.5;margin-top:4px">Check the recipient one last time. Transfers are final and cannot be undone.</div>
+      <div class="un-confirm-name" id="transfer-confirm-to">@username</div>
+      <div class="row" style="margin-top:12px"><span class="k">Recipient Agent ID</span><span class="v" id="transfer-confirm-agent">—</span></div>
+      <div class="row"><span class="k">Amount</span><span class="v" id="transfer-confirm-amt">0 YAGENT</span></div>
+      <div class="row"><span class="k">Balance after</span><span class="v" id="transfer-confirm-after">0 YAGENT</span></div>
+      <button class="btn" id="transfer-confirm-btn" onclick="confirmTransfer()">✈️ Confirm send</button>
+      <button class="btn ghost" onclick="closeTransferConfirm()">Cancel</button>
     </div>
   </div>
   <div class="modal" id="insufficient-modal">
@@ -1111,7 +1140,27 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       throw new Error(d.message||d.error||"ledger_error"); }
     ledgerBanner(false);
     if(!(opts&&opts.deferState)) applyServerState(d.state);
+    if (d.result && Array.isArray(d.result.transfers)) mergeTransferHistory(d.result.transfers);
     return d;
+  }
+  /* Incoming member transfers from the server state: merge once into the
+     local Transaction History (dedupe by the server entry key), so the
+     recipient sees "Received …" without a realtime channel. */
+  function mergeTransferHistory(list){
+    if(!CS || !list.length) return;
+    CS.hist=CS.hist||[];
+    let changed=false;
+    for (const tr of list){
+      const key="transfer-in:"+(tr.key||"");
+      if (CS.hist.some(x=>x.key===key)) continue;
+      CS.hist.unshift({t:Number(tr.created_at||0)*1000||Date.now(),
+        icon:"✈️", label:"Received "+fmt(tr.amount)+" YAGENT from "+(tr.from_display||"a member"),
+        amount:"+"+fmt(tr.amount)+" YAGENT", cat:"transfer", key:key});
+      changed=true;
+    }
+    if (!changed) return;
+    if (CS.hist.length>50) CS.hist.length=50;
+    save(); renderHist();
   }
   window.webLogin = async function(auth){
     try{
@@ -2027,6 +2076,60 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   };
   window.closeSend = function(){ document.getElementById("send-modal").classList.remove("open"); };
   window.sendMax = function(){ document.getElementById("send-amt").value=S.bal; };
+  /* ---- Send YAGENT to another member by @username ---- */
+  let pendingTransfer=null, transferBusy=false;
+  window.openTransfer = function(){
+    if(!CS) return;
+    document.getElementById("transfer-bal").textContent = fmt(CS.bal)+" YAGENT";
+    document.getElementById("transfer-modal").classList.add("open");
+  };
+  window.closeTransfer = function(){ document.getElementById("transfer-modal").classList.remove("open"); };
+  window.transferMax = function(){ if(!CS) return; document.getElementById("transfer-amt").value=CS.bal; };
+  window.reviewTransfer = async function(){
+    if(!CS) return;
+    const to=document.getElementById("transfer-to").value.trim().replace(/^@/,"");
+    const amtRaw=document.getElementById("transfer-amt").value.trim();
+    const amt=Number(amtRaw);
+    if (!to){ toast("Enter the recipient's @username"); return; }
+    if (!amtRaw || !Number.isInteger(amt) || amt<1){ toast("Enter a whole YAGENT amount to send"); return; }
+    if (amt>CS.bal){ toast("Insufficient YAGENT balance"); return; }
+    let d;
+    try{ d=await ledger("transfer_preview",{username:to}); }
+    catch(e){ return; }
+    if (d.result.is_self){ toast("You cannot send YAGENT to yourself"); return; }
+    pendingTransfer={username:d.result.username, agent_id:d.result.agent_id, amount:amt};
+    document.getElementById("transfer-confirm-to").textContent="@"+d.result.username;
+    document.getElementById("transfer-confirm-agent").textContent=d.result.agent_id||"—";
+    document.getElementById("transfer-confirm-amt").textContent=fmt(amt)+" YAGENT";
+    document.getElementById("transfer-confirm-after").textContent=fmt(CS.bal-amt)+" YAGENT";
+    document.getElementById("transfer-confirm-modal").classList.add("open");
+  };
+  window.closeTransferConfirm = function(){
+    document.getElementById("transfer-confirm-modal").classList.remove("open");
+    pendingTransfer=null;
+  };
+  window.confirmTransfer = async function(){
+    if(!CS || !pendingTransfer || transferBusy) return;
+    transferBusy=true;
+    const btn=document.getElementById("transfer-confirm-btn");
+    if (btn) btn.disabled=true;
+    const {username, amount}=pendingTransfer;
+    try{
+      const d=await ledger("transfer",{username:username, amount:amount});
+      document.getElementById("transfer-confirm-modal").classList.remove("open");
+      document.getElementById("transfer-modal").classList.remove("open");
+      pendingTransfer=null;
+      addHist("✈️","Sent "+fmt(amount)+" YAGENT to @"+username,"-"+fmt(amount)+" YAGENT","transfer");
+      save(); render();
+      successPop("Sent!", fmt(amount)+" YAGENT sent to @"+username+" · Balance: "+fmt(CS.bal)+" YAGENT");
+    }catch(e){
+      /* ledger() already toasted the server error; keep the dialog open
+         so the user can fix the amount or recipient and retry. */
+    }finally{
+      transferBusy=false;
+      if (btn) btn.disabled=false;
+    }
+  };
   window.sendAddrCheck = function(){
     const a=document.getElementById("send-addr").value.trim();
     const h=document.getElementById("send-addr-hint");

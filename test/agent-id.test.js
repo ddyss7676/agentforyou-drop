@@ -40,6 +40,7 @@ class FakeClient{
     if(sql.includes("SELECT * FROM ledger_users"))
       return {rows:[{...d.users.get(params[0])}]};
     if(sql.includes("FROM withdraw_reservations")) return {rows:[]};
+    if(sql.includes("type='transfer_in'")) return {rows:[]}; // no transfers in this suite
     if(sql.includes("agent_no=nextval")){
       const u=d.users.get(params[0]);
       if(!u || u.agent_no) return {rows:[],rowCount:0}; // IS NULL guard

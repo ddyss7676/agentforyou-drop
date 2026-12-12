@@ -53,6 +53,7 @@ class FakeClient{
       u.agent_no=++d.seq;
       return {rows:[{agent_no:u.agent_no}],rowCount:1};
     }
+    if(sql.includes("type='transfer_in'")) return {rows:[]}; // no transfers in this suite
     if(sql.includes("SET username=$2")){
       const u=d.users.get(params[0]), name=params[1];
       if(sql.includes("username IS NULL") && u.username)

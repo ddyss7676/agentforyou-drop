@@ -21,14 +21,29 @@ class FakeClient{
     if(/CREATE TABLE|CREATE SEQUENCE|ALTER TABLE|CREATE UNIQUE INDEX|BEGIN|COMMIT|ROLLBACK/.test(sql)) return {rows:[],rowCount:0};
     if(sql.includes("SELECT telegram_id FROM ledger_users WHERE agent_no IS NULL"))
       return {rows:(d.user&&!d.user.agent_no)?[{telegram_id:d.user.telegram_id}]:[]};
+    if(sql.includes("lower(username)=lower($1)")){
+      const found=[...(d.users?d.users.values():[])]
+        .find(x=>(x.username||"").toLowerCase()===String(params[0]).toLowerCase());
+      return {rows:found?[{telegram_id:found.telegram_id,username:found.username,agent_no:found.agent_no||0}]:[]};
+    }
+    if(sql.includes("SELECT") && sql.includes("type='transfer_in'")){
+      const rows=[...d.entries.values()].filter(e=>e.type==="transfer_in"&&e.telegram_id===params[0])
+        .slice(-20).reverse().map(e=>({idempotency_key:e.key,amount:e.amount,meta:e.meta,created_at:e.created_at}));
+      return {rows};
+    }
     if(sql.includes("INSERT INTO ledger_users")){
-      if(!d.user) d.user={telegram_id:params[0],balance:0,staked:0,usdt:0,created_at:params[1],
-        last_mining_collect:params[1],tap_day:"",tap_earned:0,tap_last_at:0,spins_used:0,
-        refcount:0,ref_earned:0,welcome_claimed:false,age_claimed:false,stake_started:0,
-        last_stake_collect:0,nft_counts:{},nft_free_used:false,packs:[]};
+      let u=d.users&&d.users.get(params[0]);
+      if(!u){
+        u={telegram_id:params[0],balance:0,staked:0,usdt:0,created_at:params[1],
+          last_mining_collect:params[1],tap_day:"",tap_earned:0,tap_last_at:0,spins_used:0,
+          refcount:0,ref_earned:0,welcome_claimed:false,age_claimed:false,stake_started:0,
+          last_stake_collect:0,nft_counts:{},nft_free_used:false,packs:[],username:"",agent_no:0};
+        if(d.users) d.users.set(params[0],u);
+      }
+      if(params[0]===123) d.user=u;
       return {rows:[],rowCount:1};
     }
-    if(sql.includes("SELECT * FROM ledger_users")) return {rows:[{...d.user}]};
+    if(sql.includes("SELECT * FROM ledger_users")) return {rows:[{...((d.users&&d.users.get(params[0]))||d.user)}]};
     if(sql.includes("SELECT id FROM ledger_entries")){
       return {rows:d.entries.has(params[0])?[{id:1}]:[]};
     }
@@ -61,11 +76,12 @@ class FakeClient{
         throw new Error("unique violation");
       }
       const meta=params.length>5?JSON.parse(params[4]):{};
-      d.entries.set(params[0],{type:params[2],amount:params[3],meta});
+      d.entries.set(params[0],{type:params[2],amount:params[3],meta,
+        telegram_id:params[1],key:params[0],created_at:params[5]});
       return {rows:sql.includes("RETURNING")?[{id:1}]:[],rowCount:1};
     }
     if(sql.includes("UPDATE ledger_users")){
-      const u=d.user;
+      const u=(d.users&&d.users.get(params[0]))||d.user;
       if(sql.includes("agent_no=nextval")){
         if(!u.agent_no) u.agent_no=(d.seq=(d.seq||0)+1);
         return {rows:[{agent_no:u.agent_no}],rowCount:1};
@@ -107,7 +123,7 @@ function signPayload(domain,obj){
   return {payload:b64,sig};
 }
 function setup(opts={}){
-  const db={user:null,entries:new Map(),payments:new Set(),reservations:new Map()};
+  const db={user:null,users:new Map(),entries:new Map(),payments:new Set(),reservations:new Map()};
   T.setDeps({signerPubkeyHex:signerPubHex,pool:{connect:async()=>new FakeClient(db)},
     telegramCall:async()=>({ok:true,result:{status:opts.member===false?"left":"member"}}),
     random:()=>opts.random??0, nowMs:()=>NOW*1000,
@@ -115,6 +131,7 @@ function setup(opts={}){
   return db;
 }
 const call=(action,extra={},key="key-"+Math.random().toString(16).slice(2))=>T.handle({initData:initData(),action,idempotencyKey:key,...extra});
+const callAs=(uid,action,extra={},key="key-"+Math.random().toString(16).slice(2))=>T.handle({initData:initData(uid),action,idempotencyKey:key,...extra});
 
 test("initData validation",()=>{
   assert.equal(T.validateInitData(initData(42),"test-token",NOW).id,42);
@@ -248,6 +265,58 @@ test("expired reservation auto-refunds on state",async()=>{
   db.reservations.get(r.result.reservation).expires_at=NOW-1;
   const st=await call("state");
   assert.equal(st.state.bal,50000000);
+});
+test("transfer by @username: atomic, validated, recipient history",async()=>{
+  const db=setup();
+  await call("state"); // uid 123, the sender
+  await callAs(456,"state"); // the recipient
+  db.users.get(456).username="Budi_X";
+  db.users.get(456).agent_no=7;
+  db.user.balance=1000000;
+  // recipient not found (preview and send agree)
+  await assert.rejects(()=>call("transfer_preview",{username:"nobody"}),/Recipient not found/);
+  await assert.rejects(()=>call("transfer",{username:"nobody",amount:100}),/Recipient not found/);
+  // preview is case-insensitive and shows the recipient Agent ID
+  const pv=await call("transfer_preview",{username:"@budi_x"});
+  assert.equal(pv.result.username,"Budi_X");
+  assert.equal(pv.result.agent_id,"YAGENT-000007");
+  assert.equal(pv.result.is_self,false);
+  // self-send is flagged by preview and refused by the server
+  db.user.username="SenderOne";
+  const pvSelf=await call("transfer_preview",{username:"senderone"});
+  assert.equal(pvSelf.result.is_self,true);
+  await assert.rejects(()=>call("transfer",{username:"senderone",amount:100}),/yourself/);
+  // bad amounts
+  await assert.rejects(()=>call("transfer",{username:"Budi_X",amount:0}),/whole YAGENT/);
+  await assert.rejects(()=>call("transfer",{username:"Budi_X",amount:-5}),/whole YAGENT/);
+  await assert.rejects(()=>call("transfer",{username:"Budi_X",amount:1.5}),/whole YAGENT/);
+  // insufficient: neither balance moves
+  const balBefore=db.user.balance, recBefore=db.users.get(456).balance;
+  await assert.rejects(()=>call("transfer",{username:"Budi_X",amount:1000001}),/Insufficient/);
+  assert.equal(db.user.balance,balBefore,"rejected transfer changes no sender balance");
+  assert.equal(db.users.get(456).balance,recBefore,"rejected transfer changes no recipient balance");
+  // success: sender debited, recipient credited, both in one transaction
+  const ok=await call("transfer",{username:"budi_x",amount:250000},"send-key-1");
+  assert.equal(ok.result.amount,250000);
+  assert.equal(ok.result.to_username,"Budi_X");
+  assert.equal(ok.result.to_agent_id,"YAGENT-000007");
+  assert.equal(ok.result.balance_after,750000);
+  assert.equal(db.user.balance,750000);
+  assert.equal(db.users.get(456).balance,250000);
+  // idempotent retry with the same key: no double debit or credit
+  await call("transfer",{username:"budi_x",amount:250000},"send-key-1");
+  assert.equal(db.user.balance,750000,"retried transfer debits once");
+  assert.equal(db.users.get(456).balance,250000,"retried transfer credits once");
+  // recipient sees the incoming transfer on their next state load
+  const st=await callAs(456,"state");
+  assert.equal(st.result.transfers.length,1);
+  assert.equal(st.result.transfers[0].amount,250000);
+  assert.equal(st.result.transfers[0].from_display,"@SenderOne");
+  // received funds are plain balance: once the 10M withdraw minimum is
+  // met they can be withdrawn like any other balance (no new class)
+  db.users.get(456).balance=10000000;
+  const r=await callAs(456,"withdraw_reserve",{wallet:WALLET,amount:10000000},"wd-after-send-1");
+  assert.equal(r.result.amount,10000000);
 });
 test("migration signed once, bound to user",async()=>{
   const db=setup(); await call("state");

@@ -192,20 +192,20 @@ test("staking math and stake/collect",async()=>{
   const c=await call("stake_collect");
   assert.equal(c.result.amount,10000);
 });
-test("minimum stake is 5,000,000 YAGENT",async()=>{
+test("minimum stake is 4,000,000 YAGENT",async()=>{
   const db=setup(); await call("state"); db.user.balance=10000000;
-  assert.equal(T.MIN_STAKE,5000000);
+  assert.equal(T.MIN_STAKE,4000000);
   const balBefore=db.user.balance;
-  await assert.rejects(()=>call("stake",{amount:4999999}),/Minimum stake is 5,000,000/);
+  await assert.rejects(()=>call("stake",{amount:3999999}),/Minimum stake is 4,000,000/);
   assert.equal(db.user.balance,balBefore,"rejected stake changes no balance");
   assert.equal(db.user.staked,0,"rejected stake adds no stake");
   assert.equal(db.user.stake_started,0,"rejected stake starts no lock");
-  const ok=await call("stake",{amount:5000000});
-  assert.equal(ok.result.amount,5000000);
-  assert.equal(db.user.staked,5000000);
+  const ok=await call("stake",{amount:4000000});
+  assert.equal(ok.result.amount,4000000);
+  assert.equal(db.user.staked,4000000);
   // A top-up below the minimum is also rejected, even with an existing stake.
-  await assert.rejects(()=>call("stake",{amount:1000000}),/Minimum stake is 5,000,000/);
-  assert.equal(db.user.staked,5000000,"rejected top-up keeps existing stake");
+  await assert.rejects(()=>call("stake",{amount:1000000}),/Minimum stake is 4,000,000/);
+  assert.equal(db.user.staked,4000000,"rejected top-up keeps existing stake");
 });
 test("payment verification rejection and NFT free draw/burn",async()=>{
   setup({random:0});

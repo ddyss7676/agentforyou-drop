@@ -9,7 +9,7 @@ const REF_BONUS = 500000;
 const CHANNEL = process.env.REQUIRED_CHANNEL || "@yagentcoin";
 const MIN_WITHDRAW = 10000000;
 const MIN_COLLECT = 10000;
-const MIN_STAKE = 5000000;
+const MIN_STAKE = 4000000;
 const RESERVATION_TTL = 3600;
 /* Claim-signer public key (same keypair the bot signs withdraw claims with).
    The bot signs migration / internal-credit / reservation-consume payloads

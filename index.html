@@ -603,7 +603,7 @@
       <input class="swap-in" id="stake-amt" type="number" min="0" placeholder="0" oninput="renderStakeButton()">
       <div class="chips"><button onclick="stakePct(25)">25%</button><button onclick="stakePct(50)">50%</button><button onclick="stakePct(75)">75%</button><button onclick="stakePct(100)">Max</button></div>
       <button class="btn" id="stake-btn" onclick="stakeAmt()">Stake YAGENT</button>
-      <div class="muted" id="stake-min-hint" style="text-align:center;margin-top:6px;font-size:12px">Minimum stake is 5,000,000 YAGENT</div>
+      <div class="muted" id="stake-min-hint" style="text-align:center;margin-top:6px;font-size:12px">Minimum stake is 4,000,000 YAGENT</div>
       <button class="btn ghost" id="stake-collect-btn" onclick="act('collect')">Collect profit</button>
       <div class="muted" id="stake-collect-hint" style="text-align:center;margin-top:6px;font-size:12px">Collect available at 10,000 YAGENT</div>
       <button class="btn ghost" onclick="act('unstake')">Unstake matured</button>
@@ -1161,7 +1161,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   function hashNow(){ if(!CS) return 1; return CS.hash||1; }
   function mineAccrued(){ if(!CS) return 0; const start=CS.mine_last||nowS(); return earnRate()*Math.max(0,nowS()-start)/86400; }
   const MIN_COLLECT=10000;
-  const MIN_STAKE=5000000;
+  const MIN_STAKE=4000000;
   function renderStakeButton(){
     const inp=document.getElementById("stake-amt"), btn=document.getElementById("stake-btn"), hint=document.getElementById("stake-min-hint");
     if(!inp||!btn) return;
@@ -1169,10 +1169,10 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     const ok=amt>=MIN_STAKE;
     btn.disabled=!ok; btn.style.opacity=ok?1:.55;
     if(hint){
-      if(!CS) hint.textContent="Minimum stake is 5,000,000 YAGENT";
-      else if(CS.bal<MIN_STAKE) hint.textContent="Minimum stake is 5,000,000 YAGENT · your balance is "+fmt(CS.bal)+" — earn more first";
+      if(!CS) hint.textContent="Minimum stake is 4,000,000 YAGENT";
+      else if(CS.bal<MIN_STAKE) hint.textContent="Minimum stake is 4,000,000 YAGENT · your balance is "+fmt(CS.bal)+" — earn more first";
       else if(ok) hint.textContent="Ready to stake: "+fmt(amt)+" YAGENT";
-      else hint.textContent="Minimum stake is 5,000,000 YAGENT · "+fmt(amt)+" / 5,000,000";
+      else hint.textContent="Minimum stake is 4,000,000 YAGENT · "+fmt(amt)+" / 4,000,000";
     }
   }
   window.renderStakeButton = renderStakeButton;
@@ -1762,7 +1762,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       if(a==="task_channel"){ toast("Join the channel, then tap Claim welcome bonus."); return; }
       if(a==="claim"){ const d=await ledger("welcome"); addHist("🎁","Welcome bonus","+2,000,000 YAGENT","staking"); save(); render(); toast(d.message); }
       else if(a==="claim_age"){ const d=await ledger("age"); addHist("🎂","Telegram age reward","+"+fmt(d.result.amount)+" YAGENT","staking"); save(); render(); successPop("Age Reward Claimed!", "+"+fmt(d.result.amount)+" YAGENT added! · Balance: "+fmt(CS.bal)+" YAGENT"); }
-      else if(a==="stake_all"){ if(CS.bal<1){toast("Your balance is empty, nothing to stake yet.");return;} if(CS.bal<MIN_STAKE){toast("Minimum stake is 5,000,000 YAGENT. Your balance is "+fmt(CS.bal)+" YAGENT.");return;} const amt=CS.bal; await ledger("stake",{amount:amt}); addHist("🔒","Staked",fmt(amt)+" YAGENT","staking"); save(); render(); successPop("Staking Success!", fmt(amt)+" YAGENT staked for 30 days"); }
+      else if(a==="stake_all"){ if(CS.bal<1){toast("Your balance is empty, nothing to stake yet.");return;} if(CS.bal<MIN_STAKE){toast("Minimum stake is 4,000,000 YAGENT. Your balance is "+fmt(CS.bal)+" YAGENT.");return;} const amt=CS.bal; await ledger("stake",{amount:amt}); addHist("🔒","Staked",fmt(amt)+" YAGENT","staking"); save(); render(); successPop("Staking Success!", fmt(amt)+" YAGENT staked for 30 days"); }
       else if(a==="collect"){ if(Math.floor(accrued())<MIN_COLLECT){ toast("Collect available at 10,000 YAGENT. You have earned "+fmt(Math.floor(accrued()))+" YAGENT profit so far."); return; } const d=await ledger("stake_collect"); addHist("💰","Staking profit collected","+"+fmt(d.result.amount)+" YAGENT","staking"); save(); render(); successPop("Profit Collected!", "+"+fmt(d.result.amount)+" YAGENT added to your balance"); }
       else if(a==="unstake"){ const d=await ledger("unstake"); addHist("🔓","Unstaked",fmt(d.result.amount)+" YAGENT","staking"); save(); render(); toast(d.message); }
     }catch(e){}
@@ -2217,7 +2217,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     if(!CS) return;
     const amt=Math.floor(parseFloat(document.getElementById("stake-amt").value)||0);
     if (amt<1){ toast("Enter a YAGENT amount to stake"); return; }
-    if (amt<MIN_STAKE){ toast("Minimum stake is 5,000,000 YAGENT"); return; }
+    if (amt<MIN_STAKE){ toast("Minimum stake is 4,000,000 YAGENT"); return; }
     if (amt>CS.bal+Math.floor(accrued())){ toast("Insufficient YAGENT balance"); return; }
     try{ await ledger("stake",{amount:amt}); addHist("🔒","Staked",fmt(amt)+" YAGENT","staking"); save(); render(); successPop("Staking Success!", fmt(amt)+" YAGENT staked for 30 days"); }catch(e){}
   };

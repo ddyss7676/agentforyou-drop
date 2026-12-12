@@ -4,14 +4,14 @@
    Client balances/amounts are never trusted for rewards. */
 const crypto = require("crypto");
 
-const WELCOME = 2000000;
+const WELCOME = 500000;
 const REF_BONUS = 500000;
 const CHANNEL = process.env.REQUIRED_CHANNEL || "@yagentcoin";
 const MIN_WITHDRAW = 10000000;
 const MIN_COLLECT = 10000; // mining collect minimum
-const MIN_STAKE_COLLECT = 1000; // staking profit collect minimum (tone lowered it with the 24h cap)
+const MIN_STAKE_COLLECT = 100; // staking profit collect minimum (500k Bronze stake earns 250/day under the 24h cap)
 const ACCRUAL_CAP_SECONDS = 86400; // mining/staking accrue at most 24h unclaimed, then pause
-const MIN_STAKE = 4000000;
+const MIN_STAKE = 500000;
 const MIN_SEND = 10000000;
 const CARD_MAX_PNG_BYTES = 2000000;
 const RESERVATION_TTL = 3600;
@@ -794,7 +794,7 @@ async function handle(body) {
     } else if (action==="welcome") {
       if (u.welcome_claimed) throw httpErr(409,"already_claimed","Welcome bonus already claimed.");
       if (!(await checkChannel(uid))) throw httpErr(403,"join_channel","Join the channel first, then claim the bonus.");
-      amount=WELCOME;
+      amount=WELCOME; result={amount};
       await upd("UPDATE ledger_users SET balance=balance+$2,welcome_claimed=TRUE WHERE telegram_id=$1",[uid,amount]);
       message=`🎉 Welcome bonus ${WELCOME.toLocaleString("en-US")} YAGENT added!`;
     } else if (action==="age") {

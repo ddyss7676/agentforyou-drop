@@ -631,10 +631,10 @@
       <div class="air-sub">Limited community allocation · first come, first served</div>
       <div class="air-box">
         <div class="row"><span class="k">Allocated</span><span class="k">Remaining</span></div>
-        <div class="row"><span class="v" id="alloc">100B YAGENT</span><span class="v pink" id="rem">100B YAGENT</span></div>
+        <div class="row"><span class="v" id="alloc">44B YAGENT</span><span class="v pink" id="rem">44B YAGENT</span></div>
         <div class="bar"><i id="barfill" style="width:0%"></i></div>
         <div class="row"><span class="k" id="ucount">0 users claimed</span><span class="k" id="pct">0% claimed</span></div>
-        <div class="row" style="margin-top:12px"><span class="k">Welcome bonus</span><span class="v" id="wel">2,000,000 YAGENT</span></div>
+        <div class="row" style="margin-top:12px"><span class="k">Welcome bonus</span><span class="v" id="wel">500,000 YAGENT</span></div>
       </div>
       <button class="btn ghost" id="chbtn">📢 Join channel</button>
       <button class="btn pulse" id="claimbtn">🎁 Claim welcome bonus</button>
@@ -705,9 +705,9 @@
       <input class="swap-in" id="stake-amt" type="number" min="0" placeholder="0" oninput="renderStakeButton()">
       <div class="chips"><button onclick="stakePct(25)">25%</button><button onclick="stakePct(50)">50%</button><button onclick="stakePct(75)">75%</button><button onclick="stakePct(100)">Max</button></div>
       <button class="btn" id="stake-btn" onclick="stakeAmt()">Stake YAGENT</button>
-      <div class="muted" id="stake-min-hint" style="text-align:center;margin-top:6px;font-size:12px">Minimum stake is 4,000,000 YAGENT</div>
+      <div class="muted" id="stake-min-hint" style="text-align:center;margin-top:6px;font-size:12px">Minimum stake is 500,000 YAGENT</div>
       <button class="btn ghost" id="stake-collect-btn" onclick="act('collect')">Collect profit</button>
-      <div class="muted" id="stake-collect-hint" style="text-align:center;margin-top:6px;font-size:12px">Collect available at 1,000 YAGENT</div>
+      <div class="muted" id="stake-collect-hint" style="text-align:center;margin-top:6px;font-size:12px">Collect available at 100 YAGENT</div>
       <button class="btn ghost" onclick="act('unstake')">Unstake matured</button>
     </div>
   </section>
@@ -1042,10 +1042,15 @@ function paintStaking(){
   const b=document.getElementById("s-lvlbar"); if(b) b.style.width=pct+"%";
   const t=document.getElementById("s-lvlnext"); if(t) t.textContent=txt;
 }
+const GENESIS_ALLOC=44000000000, WELCOME_BONUS=500000;
+/* Genesis allocation is 44B and welcome is 500,000 regardless of stale
+   alloc/rem/welcome query params the bot may still pass: remaining is
+   derived from the claimed count, clamped to [0, 44B]. */
 const S = {bal:0, st:0, claimed:0, web:num("web"), ch:num("ch"), chreq:num("chreq"), age_claimed:num("age_claimed"),
-  uc:num("uc"), alloc:100000000000, rem:Math.min(num("rem",100000000000),100000000000),
+  uc:num("uc"), alloc:GENESIS_ALLOC,
+  rem:Math.max(0,GENESIS_ALLOC-Math.max(0,num("uc"))*WELCOME_BONUS),
   lvl:q.get("lvl")||"Bronze", daily:num("daily"), acc:num("acc"),
-  welcome:num("welcome",2000000), gmined:num("gmined"), ref:q.get("ref")||"", churl:q.get("churl")||"", site:q.get("site")||"https://agentforyou.xyz/"};
+  welcome:WELCOME_BONUS, gmined:num("gmined"), ref:q.get("ref")||"", churl:q.get("churl")||"", site:q.get("site")||"https://agentforyou.xyz/"};
 const tg = window.Telegram && Telegram.WebApp;
 const IN_TG = !!(tg && tg.initData);
 let WEB_SESSION="", WEB_USER=null;
@@ -1295,6 +1300,8 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       stake_cap_at:st.stake_cap_at||0,stake_paused:st.stake_paused||0,
       agent_no:st.agent_no||0,agent_id:st.agent_id||"",username:st.username||"",joined_at:st.joined_at||0,
       withdraw_wallet:st.withdraw_wallet||"",withdraw_locked_until:st.withdraw_locked_until||0,hist:hist};
+    if(st.welcome){ S.welcome=st.welcome;
+      const wel=document.getElementById("wel"); if(wel) wel.textContent=fmt(S.welcome)+" YAGENT"; }
     ledgerReady=true; save(); render();
   }
   function ledgerBanner(show){
@@ -1419,7 +1426,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
      with rate changes. The display never exceeds what the server pays. */
   const ACCRUAL_CAP_SECONDS=86400;
   const MIN_COLLECT=10000; // mining collect minimum
-  const MIN_STAKE_COLLECT=1000; // staking profit collect minimum
+  const MIN_STAKE_COLLECT=100; // staking profit collect minimum
   function cappedElapsed(start){ return Math.min(ACCRUAL_CAP_SECONDS,Math.max(0,nowS()-start)); }
   function accrued(){
     if(!CS) return 0;
@@ -1468,7 +1475,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
      toward the displayed rate instead of overstating claimable mining. */
   function earnRate(){ if(!CS) return 50000; return 50000+activePacks().reduce((s,p)=>s+Number(p.earn||0),0); }
   function hashNow(){ if(!CS) return 1; return CS.hash||1; }
-  const MIN_STAKE=4000000;
+  const MIN_STAKE=500000;
   const MIN_SEND=10000000;
   function renderTransferButton(){
     const inp=document.getElementById("transfer-amt"), btn=document.getElementById("transfer-review-btn"), hint=document.getElementById("transfer-min-hint");
@@ -1491,10 +1498,10 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     const ok=amt>=MIN_STAKE;
     btn.disabled=!ok; btn.style.opacity=ok?1:.55;
     if(hint){
-      if(!CS) hint.textContent="Minimum stake is 4,000,000 YAGENT";
-      else if(CS.bal<MIN_STAKE) hint.textContent="Minimum stake is 4,000,000 YAGENT · your balance is "+fmt(CS.bal)+" — earn more first";
+      if(!CS) hint.textContent="Minimum stake is 500,000 YAGENT";
+      else if(CS.bal<MIN_STAKE) hint.textContent="Minimum stake is 500,000 YAGENT · your balance is "+fmt(CS.bal)+" — earn more first";
       else if(ok) hint.textContent="Ready to stake: "+fmt(amt)+" YAGENT";
-      else hint.textContent="Minimum stake is 4,000,000 YAGENT · "+fmt(amt)+" / 4,000,000";
+      else hint.textContent="Minimum stake is 500,000 YAGENT · "+fmt(amt)+" / 500,000";
     }
   }
   window.renderStakeButton = renderStakeButton;
@@ -1516,8 +1523,8 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       const ok=hasStake && sa>=MIN_STAKE_COLLECT; sb.disabled=!ok; sb.style.opacity=ok?1:.55;
       if(sh) sh.textContent = !hasStake ? "Stake YAGENT to start earning profit."
         : ok ? "Ready to collect: "+fmt(sa)+" YAGENT"
-        : sw.paused ? "Paused at "+fmt(sa)+" / 1,000 YAGENT — top up your stake to collect profit and resume"
-        : "Collect available at 1,000 YAGENT · "+fmt(sa)+" / 1,000"; }
+        : sw.paused ? "Paused at "+fmt(sa)+" / 100 YAGENT — top up your stake to collect profit and resume"
+        : "Collect available at 100 YAGENT · "+fmt(sa)+" / 100"; }
   }
   function paintMineProgress(){ const t=document.getElementById("m-prog-txt"), b=document.getElementById("m-prog-bar"); if(!t||!b) return; const total=Math.min(MINE_CAP,(S.gmined||0)+(Date.now()-G_T0)/1000*Math.max(1,S.uc||1)*50000/86400); const pct=total/MINE_CAP*100; t.textContent=pct.toFixed(4)+"%"; b.style.width=Math.min(100,pct)+"%"; }
   function save(){ store.set("state_v1", JSON.stringify(CS)); }
@@ -2354,10 +2361,10 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     if(!CS) return;
     try{
       if(a==="task_channel"){ toast("Join the channel, then tap Claim welcome bonus."); return; }
-      if(a==="claim"){ const d=await ledger("welcome"); addHist("🎁","Welcome bonus","+2,000,000 YAGENT","staking"); save(); render(); rewardPop({title:"Welcome Bonus!", amount:2000000, source:"Welcome Bonus", sub:"Balance: "+fmt(CS.bal)+" YAGENT"}); }
+      if(a==="claim"){ const d=await ledger("welcome"); const wamt=(d.result&&d.result.amount)||S.welcome; addHist("🎁","Welcome bonus","+"+fmt(wamt)+" YAGENT","staking"); save(); render(); rewardPop({title:"Welcome Bonus!", amount:wamt, source:"Welcome Bonus", sub:"Balance: "+fmt(CS.bal)+" YAGENT"}); }
       else if(a==="claim_age"){ const d=await ledger("age"); addHist("🎂","Telegram age reward","+"+fmt(d.result.amount)+" YAGENT","staking"); save(); render(); rewardPop({title:"Age Reward Claimed!", amount:d.result.amount, source:"Telegram Age", sub:"Balance: "+fmt(CS.bal)+" YAGENT"}); }
-      else if(a==="stake_all"){ if(CS.bal<1){toastErr("Your balance is empty, nothing to stake yet.");return;} if(CS.bal<MIN_STAKE){toastErr("Minimum stake is 4,000,000 YAGENT. Your balance is "+fmt(CS.bal)+" YAGENT.");return;} const amt=CS.bal; await ledger("stake",{amount:amt}); addHist("🔒","Staked",fmt(amt)+" YAGENT","staking"); save(); render(); rewardPop({title:"Staking Success!", amount:amt, amountLabel:"Staked", kind:"info", source:"Staking", sub:fmt(amt)+" YAGENT staked for 30 days"}); }
-      else if(a==="collect"){ if(Math.floor(accrued())<MIN_STAKE_COLLECT){ toastErr("Collect available at 1,000 YAGENT. You have earned "+fmt(Math.floor(accrued()))+" YAGENT profit so far."); return; } const d=await ledger("stake_collect"); addHist("💰","Staking profit collected","+"+fmt(d.result.amount)+" YAGENT","staking"); save(); render(); rewardPop({title:"Profit Collected!", amount:d.result.amount, source:"Staking Profit", sub:"Balance: "+fmt(CS.bal)+" YAGENT"}); }
+      else if(a==="stake_all"){ if(CS.bal<1){toastErr("Your balance is empty, nothing to stake yet.");return;} if(CS.bal<MIN_STAKE){toastErr("Minimum stake is 500,000 YAGENT. Your balance is "+fmt(CS.bal)+" YAGENT.");return;} const amt=CS.bal; await ledger("stake",{amount:amt}); addHist("🔒","Staked",fmt(amt)+" YAGENT","staking"); save(); render(); rewardPop({title:"Staking Success!", amount:amt, amountLabel:"Staked", kind:"info", source:"Staking", sub:fmt(amt)+" YAGENT staked for 30 days"}); }
+      else if(a==="collect"){ if(Math.floor(accrued())<MIN_STAKE_COLLECT){ toastErr("Collect available at 100 YAGENT. You have earned "+fmt(Math.floor(accrued()))+" YAGENT profit so far."); return; } const d=await ledger("stake_collect"); addHist("💰","Staking profit collected","+"+fmt(d.result.amount)+" YAGENT","staking"); save(); render(); rewardPop({title:"Profit Collected!", amount:d.result.amount, source:"Staking Profit", sub:"Balance: "+fmt(CS.bal)+" YAGENT"}); }
       else if(a==="unstake"){ const d=await ledger("unstake"); addHist("🔓","Unstaked",fmt(d.result.amount)+" YAGENT","staking"); save(); render(); rewardPop({title:"Unstaked!", amount:d.result.amount, source:"Unstake", sub:"Balance: "+fmt(CS.bal)+" YAGENT"}); }
     }catch(e){}
   };
@@ -3029,7 +3036,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     if(!CS) return;
     const amt=Math.floor(parseFloat(document.getElementById("stake-amt").value)||0);
     if (amt<1){ toastErr("Enter a YAGENT amount to stake"); return; }
-    if (amt<MIN_STAKE){ toastErr("Minimum stake is 4,000,000 YAGENT"); return; }
+    if (amt<MIN_STAKE){ toastErr("Minimum stake is 500,000 YAGENT"); return; }
     if (amt>CS.bal+Math.floor(accrued())){ toastErr("Insufficient YAGENT balance"); return; }
     try{ await ledger("stake",{amount:amt}); addHist("🔒","Staked",fmt(amt)+" YAGENT","staking"); save(); render(); rewardPop({title:"Staking Success!", amount:amt, amountLabel:"Staked", kind:"info", source:"Staking", sub:fmt(amt)+" YAGENT staked for 30 days"}); }catch(e){}
   };

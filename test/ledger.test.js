@@ -178,9 +178,11 @@ test("welcome once + idempotency + channel gate",async()=>{
   await assert.rejects(()=>call("welcome"),/Join the channel/);
   db=setup();
   const a=await call("welcome",{},"welcome-key-1");
-  assert.equal(a.state.bal,2000000);
+  assert.equal(a.result.amount,500000,"welcome pays the new 500,000");
+  assert.equal(a.state.bal,500000);
+  assert.equal(a.state.welcome,500000);
   const b=await call("welcome",{},"welcome-key-1");
-  assert.equal(b.state.bal,2000000);
+  assert.equal(b.state.bal,500000);
   await assert.rejects(()=>call("welcome",{},"welcome-key-2"),/already claimed/);
 });
 test("age once",async()=>{
@@ -228,24 +230,24 @@ test("staking math and stake/collect",async()=>{
   assert.equal(db.user.staked,5000000);
   db.user.last_stake_collect=NOW-86400;
   assert.equal(Math.floor(T.stakeAccrued(db.user,NOW)),5000); // Silver 0.10%/day
-  // Staking collect minimum is now 1,000 (lowered with the 24h cap), so
-  // one day of Silver profit on 5M collects fine.
-  assert.equal(T.MIN_STAKE_COLLECT,1000);
+  // Staking collect minimum is now 100, so a 500k Bronze stake
+  // (250/day under the 24h cap) can actually collect.
+  assert.equal(T.MIN_STAKE_COLLECT,100);
   assert.equal(T.MIN_COLLECT,10000,"mining collect minimum unchanged");
   const c=await call("stake_collect");
   assert.equal(c.result.amount,5000);
-  assert.equal(c.result.minimum,1000);
-  // Profit below 1,000 cannot be collected; accrual stays intact.
-  db.user.last_stake_collect=NOW-17279; // floor = 999 YAGENT at 5,000/day
-  assert.equal(Math.floor(T.stakeAccrued(db.user,NOW)),999);
+  assert.equal(c.result.minimum,100);
+  // Profit below 100 cannot be collected; accrual stays intact.
+  db.user.last_stake_collect=NOW-1711; // floor = 99 YAGENT at 5,000/day
+  assert.equal(Math.floor(T.stakeAccrued(db.user,NOW)),99);
   const balBefore=db.user.balance, clockBefore=db.user.last_stake_collect;
-  await assert.rejects(()=>call("stake_collect"),/1,000/);
+  await assert.rejects(()=>call("stake_collect"),/available at 100 YAGENT/);
   assert.equal(db.user.balance,balBefore,"rejected collect changes no balance");
   assert.equal(db.user.last_stake_collect,clockBefore,"rejected collect keeps accrual clock");
   assert.equal(db.user.staked,5000000,"rejected collect keeps stake");
-  db.user.last_stake_collect=NOW-17280; // exactly 1,000 YAGENT profit
+  db.user.last_stake_collect=NOW-1728; // exactly 100 YAGENT profit
   const c2=await call("stake_collect");
-  assert.equal(c2.result.amount,1000);
+  assert.equal(c2.result.amount,100);
 });
 test("24h cap: mining and staking pause at one day, claim resets timer",async()=>{
   let nowSec=NOW;
@@ -371,8 +373,8 @@ test("stake top-up auto-collects capped and frozen profit, no minimum",async()=>
   assert.equal(db.user.balance,balBefore+5000-4000000);
   assert.equal(db.user.staked,9000000);
   assert.equal(db.user.last_stake_collect,NOW,"timer restarts at top-up");
-  // Frozen transition profit is paid in full by a top-up, even below the
-  // 1,000 collect minimum (the rescue path for sub-1,000/day stakes).
+  // Frozen transition profit is paid in full by a top-up, with no
+  // collect minimum on that path.
   db.user.stake_frozen_accrued=750;
   const bal2=db.user.balance;
   const top2=await call("stake",{amount:4000000});
@@ -380,21 +382,24 @@ test("stake top-up auto-collects capped and frozen profit, no minimum",async()=>
   assert.equal(db.user.balance,bal2+750-4000000);
   assert.equal(db.user.stake_frozen_accrued,null,"freeze cleared by top-up");
 });
-test("minimum stake is 4,000,000 YAGENT",async()=>{
+test("minimum stake is 500,000 YAGENT",async()=>{
   const db=setup(); await call("state"); db.user.balance=10000000;
-  assert.equal(T.MIN_STAKE,4000000);
+  assert.equal(T.MIN_STAKE,500000);
   assert.equal(T.MIN_SEND,10000000);
   const balBefore=db.user.balance;
-  await assert.rejects(()=>call("stake",{amount:3999999}),/Minimum stake is 4,000,000/);
+  await assert.rejects(()=>call("stake",{amount:499999}),/Minimum stake is 500,000/);
   assert.equal(db.user.balance,balBefore,"rejected stake changes no balance");
   assert.equal(db.user.staked,0,"rejected stake adds no stake");
   assert.equal(db.user.stake_started,0,"rejected stake starts no lock");
-  const ok=await call("stake",{amount:4000000});
-  assert.equal(ok.result.amount,4000000);
-  assert.equal(db.user.staked,4000000);
+  const ok=await call("stake",{amount:500000});
+  assert.equal(ok.result.amount,500000);
+  assert.equal(db.user.staked,500000);
   // A top-up below the minimum is also rejected, even with an existing stake.
-  await assert.rejects(()=>call("stake",{amount:1000000}),/Minimum stake is 4,000,000/);
-  assert.equal(db.user.staked,4000000,"rejected top-up keeps existing stake");
+  await assert.rejects(()=>call("stake",{amount:499999}),/Minimum stake is 500,000/);
+  assert.equal(db.user.staked,500000,"rejected top-up keeps existing stake");
+  const top=await call("stake",{amount:500000});
+  assert.equal(top.result.amount,500000);
+  assert.equal(db.user.staked,1000000);
 });
 test("payment verification rejection and NFT free draw/burn",async()=>{
   setup({random:0});

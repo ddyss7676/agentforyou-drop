@@ -1,7 +1,7 @@
 "use strict";
 /* 24-hour claim cap, client side: ticking displays mirror the server
    (capped at 24h, frozen transition amounts shown as-is), claim-window
-   countdown/paused text, staking collect minimum 1,000 vs mining 10,000. */
+   countdown/paused text, staking collect minimum 100 vs mining 10,000. */
 const test = require("node:test"), assert = require("node:assert");
 const fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 
@@ -14,11 +14,11 @@ function segment(start, end) {
   return html.slice(a + start.length, b);
 }
 
-test("claim-window UI exists; staking hint 1,000, mining hint 10,000", () => {
+test("claim-window UI exists; staking hint 100, mining hint 10,000", () => {
   assert.match(html, /id="mine-claim-window"/);
   assert.match(html, /id="stake-claim-window"/);
   assert.match(html, /Claim within 24:00:00 before earning pauses/);
-  assert.match(html, /id="stake-collect-hint"[^>]*>Collect available at 1,000 YAGENT</);
+  assert.match(html, /id="stake-collect-hint"[^>]*>Collect available at 100 YAGENT</);
   assert.match(html, /id="mine-collect-hint"[^>]*>Collect available at 10,000 YAGENT</);
   assert.match(html, /Collect at least every 24 hours — mining pauses after 24 hours uncollected/);
   /* Server cap fields are wired through applyServerState. */
@@ -27,9 +27,9 @@ test("claim-window UI exists; staking hint 1,000, mining hint 10,000", () => {
   assert.match(html, /mine_cap_at:st\.mine_cap_at\|\|0/);
   assert.match(html, /stake_cap_at:st\.stake_cap_at\|\|0/);
   /* Collect gates use the split minimums. */
-  assert.match(html, /const MIN_STAKE_COLLECT=1000/);
+  assert.match(html, /const MIN_STAKE_COLLECT=100;/);
   assert.match(html, /sa>=MIN_STAKE_COLLECT/);
-  assert.match(html, /accrued\(\)\)<MIN_STAKE_COLLECT\)\{ toastErr\("Collect available at 1,000 YAGENT/);
+  assert.match(html, /accrued\(\)\)<MIN_STAKE_COLLECT\)\{ toastErr\("Collect available at 100 YAGENT/);
   assert.match(html, /mineAccrued\(\)\)<MIN_COLLECT\)\{ toastErr\("Collect available at 10,000 YAGENT/);
   assert.doesNotMatch(html, /Collect available at 10,000 YAGENT\. You have earned/);
 });
@@ -62,7 +62,7 @@ test("client accrual caps at 24h and stops growing", () => {
   const { api, ctx, setNow } = load();
   assert.equal(api.ACCRUAL_CAP_SECONDS, 86400);
   assert.equal(api.MIN_COLLECT, 10000);
-  assert.equal(api.MIN_STAKE_COLLECT, 1000);
+  assert.equal(api.MIN_STAKE_COLLECT, 100);
   ctx.CS = baseCS(); // 12h unclaimed
   assert.equal(api.mineAccrued(), 25000);
   assert.equal(api.accrued(), 2500);

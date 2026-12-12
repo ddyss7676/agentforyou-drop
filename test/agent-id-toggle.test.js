@@ -36,10 +36,10 @@ test("bottom nav: exactly the 5 menus, Agent ID and Mining moved out", () => {
   const btns = buttonsIn('<nav class="nav">', "</nav>");
   assert.equal(btns.length, 5);
   assert.deepEqual(btns.map(b => b.label),
-    ["Home", "Assets", "Staking", "Profile", "Age"]);
+    ["Home", "Assets", "Staking", "Age", "Profile"]);
   assert.deepEqual(
     btns.map(b => (b.attrs.match(/data-v="([^"]+)"/) || [])[1]),
-    ["home", "assets", "staking", "profile", "age"]);
+    ["home", "assets", "staking", "age", "profile"]);
   assert.ok(!btns.some(b => /agentid|mining/.test(b.attrs)), "no Agent ID/Mining in bottom nav");
   assert.match(html, /\.nav\{grid-template-columns:repeat\(5,1fr\)/);
   assert.ok(!/repeat\([67],1fr\)/.test(html), "no stale 6/7-column nav CSS");
@@ -63,7 +63,7 @@ function loadGo() {
   };
   const views = ["home", "assets", "mining", "staking", "profile", "age", "nfts", "agentid"];
   const viewEls = Object.fromEntries(views.map(v => ["v-" + v, mk()]));
-  const navBtns = ["home", "assets", "staking", "profile", "age"]
+  const navBtns = ["home", "assets", "staking", "age", "profile"]
     .map(v => mk({ v }));
   const toggleBtns = { yagentbtn: mk(), nftbtn: mk(), agentbtn: mk(), miningbtn: mk() };
   const ctx = {

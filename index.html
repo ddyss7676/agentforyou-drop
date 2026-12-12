@@ -103,9 +103,16 @@
   .tg-banner a{color:#c4b5fd;font-weight:800}
   .success-pop{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:80;background:#00000055}
   .success-pop.open{display:flex}
-  .sp-card{position:relative;background:linear-gradient(160deg,#fffbeb,#fef3c7);border:2px solid #f59e0b;border-radius:26px;padding:26px 30px;text-align:center;box-shadow:0 24px 50px #00000044;animation:sppop .35s cubic-bezier(.2,1.6,.4,1);max-width:82vw}
-  @keyframes sppop{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:1}}
+  .sp-card{position:relative;background:linear-gradient(160deg,#fffbeb,#fef3c7);border:2px solid #f59e0b;border-radius:26px;padding:26px 30px 22px;text-align:center;box-shadow:0 24px 50px #00000044;animation:sppop .45s cubic-bezier(.2,1.6,.4,1),spglow 1.8s ease-in-out .45s 2;max-width:82vw}
+  @keyframes sppop{0%{transform:scale(.6) translateY(26px);opacity:0}60%{transform:scale(1.05) translateY(-4px);opacity:1}100%{transform:scale(1) translateY(0);opacity:1}}
+  @keyframes spglow{0%,100%{box-shadow:0 24px 50px #00000044,0 0 22px #f59e0b44}50%{box-shadow:0 24px 50px #00000044,0 0 46px #f59e0bcc}}
+  .sp-close{position:absolute;top:8px;right:10px;width:32px;height:32px;border-radius:10px;border:1px solid #f59e0b55;background:#fffbeb;color:#92400e;font-size:15px;line-height:1;cursor:pointer;font-weight:900}
+  .sp-source{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#92400e;background:#f59e0b22;border:1px solid #f59e0b55;border-radius:999px;padding:4px 10px;margin-bottom:8px}
+  .sp-amount{font-size:clamp(24px,8vw,34px);font-weight:900;color:#b45309;line-height:1.15;margin-top:2px}
+  .sp-amount small{display:block;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#92400e;margin-top:2px}
   .sp-check{width:66px;height:66px;margin:0 auto 10px;border-radius:50%;background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff;font-size:34px;font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 24px #22c55e66;animation:spcheck .5s cubic-bezier(.2,2,.4,1)}
+  .sp-check.send{background:linear-gradient(135deg,#0ea5e9,#2563eb);box-shadow:0 10px 24px #0ea5e966}
+  .sp-check.info{background:linear-gradient(135deg,#8b5cf6,#6d28d9);box-shadow:0 10px 24px #8b5cf666}
   @keyframes spcheck{from{transform:scale(0) rotate(-30deg)}to{transform:scale(1) rotate(0)}}
   .sp-title{font-size:21px;font-weight:900;color:#3f2d00}
   .sp-sub{font-size:15px;color:#92400e;margin-top:4px;font-weight:700}
@@ -147,6 +154,11 @@
   .wd-row img{width:44px;height:44px;border-radius:10px;object-fit:cover}
   @keyframes nftreveal{from{transform:scale(.6) rotate(-6deg);opacity:.3}to{transform:scale(1) rotate(0);opacity:1}}
   @keyframes spburst{to{transform:translate(var(--x),var(--y)) rotate(540deg);opacity:0}}
+  .toast.err{background:#7f1d1d;border-color:#f87171;color:#fee2e2}
+  @media (prefers-reduced-motion: reduce){
+    .sp-card,.sp-check,.sp-confetti i{animation:none !important}
+    .toast{transition:none}
+  }
   .wheel-wrap{position:relative;width:230px;height:230px;margin:18px auto 8px}
   .wheel-wrap::before{content:"";position:absolute;inset:-11px;border-radius:50%;background:repeating-conic-gradient(#fff7cc 0 7deg,transparent 7deg 30deg);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 9px),#000 calc(100% - 8px));mask:radial-gradient(farthest-side,transparent calc(100% - 9px),#000 calc(100% - 8px));animation:bulbchase 10s linear infinite;z-index:0}
   @keyframes bulbchase{to{transform:rotate(360deg)}}
@@ -308,6 +320,11 @@
   .sp-card{background:linear-gradient(160deg,#2e1a5a,#241447);border:2px solid #8b5cf6;color:#f5f3ff}
   .sp-title{color:#f5f3ff}
   .sp-sub{color:#ddd6fe}
+  .sp-amount{color:#fbbf24}
+  .sp-amount small{color:#c4b5fd}
+  .sp-source{color:#ddd6fe;background:#8b5cf622;border-color:#8b5cf655}
+  .sp-close{background:#241447;border-color:#7c3aed66;color:#ddd6fe}
+  .toast.err{background:#7f1d1d;border-color:#f87171;color:#fee2e2}
   .odds{color:#c4b5fd}
   .odds b{color:#f5f3ff}
   .tap-logo{border-color:#8b5cf6;background:radial-gradient(circle at 35% 30%,#1e1b4b,#0f172a);box-shadow:0 12px 30px #7c3aed55,inset 0 -8px 18px #4c1d9533}
@@ -898,7 +915,7 @@
     <button data-v="profile" onclick="go('profile')"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></span>Profile</button>
     <button data-v="age" onclick="go('age'); ageTabOpen();"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>Age</button>
   </nav>
-  <div class="success-pop" id="success-pop"><div class="sp-card"><div class="sp-confetti" id="sp-confetti"></div><div class="sp-check">✓</div><div class="sp-title" id="sp-title">Success!</div><div class="sp-sub" id="sp-sub"></div></div></div>
+  <div class="success-pop" id="success-pop"><div class="sp-card"><button class="sp-close" id="sp-close" aria-label="Close">✕</button><div class="sp-confetti" id="sp-confetti"></div><div class="sp-check" id="sp-check">✓</div><div class="sp-source" id="sp-source" style="display:none"></div><div class="sp-title" id="sp-title">Success!</div><div class="sp-amount" id="sp-amount" style="display:none"></div><div class="sp-sub" id="sp-sub"></div></div></div>
   <div class="toast" id="toast"></div>
 
 <script>
@@ -971,8 +988,64 @@ if (!LOGGED_IN){
     banner.innerHTML = 'Logged in on the web as <b>'+disp+'</b> · <a href="#" onclick="webLogout();return false">Log out</a>'; }
 }
 let toastTimer=null;
-function toast(t){const e=document.getElementById("toast");e.textContent=t;e.style.display="block";clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.style.display="none",3200)}
-function successPop(title,sub){const p=document.getElementById("success-pop");document.getElementById("sp-title").textContent=title;document.getElementById("sp-sub").textContent=sub||"";const c=document.getElementById("sp-confetti");c.innerHTML="";const colors=["#f59e0b","#f97316","#22c55e","#3b82f6","#ec4899","#a78bfa"];for(let i=0;i<24;i++){const s=document.createElement("i");const ang=Math.random()*Math.PI*2,d=70+Math.random()*90;s.style.background=colors[i%colors.length];s.style.setProperty("--x",Math.cos(ang)*d+"px");s.style.setProperty("--y",(Math.sin(ang)*d-30)+"px");c.appendChild(s)}p.classList.add("open");setTimeout(()=>p.classList.remove("open"),2600)}
+function toast(t,kind){const e=document.getElementById("toast");e.textContent=t;e.classList.toggle("err",kind==="err");e.style.display="block";clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.style.display="none",3200)}
+function toastErr(t){ toast(t,"err"); }
+/* One animated reward notification for every claim/collect/receive:
+   slide + bounce settle, gold/cyan glow, animated check, count-up amount,
+   light confetti. A new reward replaces the current one (never stacks);
+   it closes itself after a few seconds or on ✕ / backdrop tap. Failures
+   stay on the plain red toast (toastErr) — never confetti. */
+const reducedMotion = ()=>window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+let rewardTimer=null, rewardRaf=null;
+function closeRewardPop(){ const p=document.getElementById("success-pop"); p.classList.remove("open");
+  clearTimeout(rewardTimer); rewardTimer=null;
+  if (rewardRaf) cancelAnimationFrame(rewardRaf); rewardRaf=null; }
+function countUpNum(el,sign,target,dur){
+  if (reducedMotion() || !target){ el.textContent=sign+fmt(target); return; }
+  const t0=performance.now();
+  const tick=(t)=>{ const p=Math.min(1,(t-t0)/dur), e=1-Math.pow(1-p,3);
+    el.textContent=sign+fmt(Math.round(target*e));
+    if (p<1) rewardRaf=requestAnimationFrame(tick); else rewardRaf=null; };
+  rewardRaf=requestAnimationFrame(tick);
+}
+function rewardPop(o){
+  const p=document.getElementById("success-pop");
+  const check=document.getElementById("sp-check"), src=document.getElementById("sp-source"),
+    title=document.getElementById("sp-title"), amt=document.getElementById("sp-amount"),
+    sub=document.getElementById("sp-sub"), conf=document.getElementById("sp-confetti");
+  clearTimeout(rewardTimer);
+  if (rewardRaf) cancelAnimationFrame(rewardRaf);
+  title.textContent=o.title||"Success!";
+  sub.textContent=o.sub||"";
+  if (o.source){ src.style.display="inline-block"; src.textContent=o.source; }
+  else src.style.display="none";
+  const kind=o.kind||"receive";
+  check.className="sp-check"+(kind==="send"?" send":kind==="info"?" info":"");
+  check.textContent=kind==="send"?"✈":"✓";
+  const showAmt=typeof o.amount==="number" && o.amount>0;
+  if (showAmt){
+    amt.style.display="block";
+    const unit=o.amountUnit||"YAGENT";
+    const sign=kind==="send"?"−":"+";
+    amt.innerHTML="";
+    const num=document.createElement("span"); num.textContent=sign+"0";
+    amt.appendChild(num); amt.appendChild(document.createTextNode(" "+unit));
+    const lab=document.createElement("small");
+    lab.textContent=o.amountLabel||unit;
+    amt.appendChild(lab);
+    countUpNum(num,sign,o.amount,900);
+  } else amt.style.display="none";
+  conf.innerHTML="";
+  if (kind==="receive" && !reducedMotion()){
+    const colors=["#f59e0b","#f97316","#22c55e","#3b82f6","#ec4899","#a78bfa"];
+    for(let i=0;i<18;i++){const s=document.createElement("i");const ang=Math.random()*Math.PI*2,d=70+Math.random()*90;s.style.background=colors[i%colors.length];s.style.setProperty("--x",Math.cos(ang)*d+"px");s.style.setProperty("--y",(Math.sin(ang)*d-30)+"px");conf.appendChild(s)}
+  }
+  p.classList.add("open");
+  rewardTimer=setTimeout(closeRewardPop,3600);
+}
+function successPop(title,sub){ rewardPop({title:title, sub:sub, kind:"info"}); }
+document.getElementById("sp-close").addEventListener("click",closeRewardPop);
+document.getElementById("success-pop").addEventListener("click",function(e){ if(e.target===this) closeRewardPop(); });
 function soon(){toast("Coming soon")}
 function act(a){ if(IN_TG){ tg.sendData(JSON.stringify({action:a})); tg.close(); } else toast("Open this from the Telegram bot to use this action"); }
 function go(v){ document.querySelectorAll(".view").forEach(e=>e.classList.remove("on"));
@@ -1120,7 +1193,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     el.style.display=show?"block":"none";
   }
   async function ledger(action,extra,opts){
-    if(!IN_TG && !WEB_SESSION && action!=="web_login"){ toast("Log in with Telegram to load your server balance."); throw new Error("no_init_data"); }
+    if(!IN_TG && !WEB_SESSION && action!=="web_login"){ toastErr("Log in with Telegram to load your server balance."); throw new Error("no_init_data"); }
     const idem=idemKey(); // reused on retry: server idempotency prevents double credit
     let d=null,lastErr=null;
     for(let attempt=0;attempt<2&&!d;attempt++){
@@ -1132,11 +1205,11 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
         try{ d=JSON.parse(text); }catch(e){ throw new Error("ledger_non_json"); }
       }catch(e){ lastErr=e; if(attempt===0) await new Promise(res=>setTimeout(res,800)); }
     }
-    if(!d){ ledgerBanner(true); toast("Server ledger is unavailable right now. Your balance was not changed."); throw lastErr||new Error("ledger_unavailable"); }
+    if(!d){ ledgerBanner(true); toastErr("Server ledger is unavailable right now. Your balance was not changed."); throw lastErr||new Error("ledger_unavailable"); }
     if(!d.ok){ if(d.error==="invalid_session"){ try{ localStorage.removeItem("yagent_web_session"); localStorage.removeItem("yagent_web_user"); }catch(e){} }
       if(d.error==="stale_init_data"||d.error==="invalid_init_data") ledgerBanner(true);
       if(!(opts&&opts.quietErrors&&opts.quietErrors.indexOf(d.error)>=0))
-        toast(d.message||"Server ledger error. Your balance was not changed.");
+        toastErr(d.message||"Server ledger error. Your balance was not changed.");
       throw new Error(d.message||d.error||"ledger_error"); }
     ledgerBanner(false);
     if(!(opts&&opts.deferState)) applyServerState(d.state);
@@ -1809,11 +1882,11 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     if(!CS) return;
     try{
       if(a==="task_channel"){ toast("Join the channel, then tap Claim welcome bonus."); return; }
-      if(a==="claim"){ const d=await ledger("welcome"); addHist("🎁","Welcome bonus","+2,000,000 YAGENT","staking"); save(); render(); toast(d.message); }
-      else if(a==="claim_age"){ const d=await ledger("age"); addHist("🎂","Telegram age reward","+"+fmt(d.result.amount)+" YAGENT","staking"); save(); render(); successPop("Age Reward Claimed!", "+"+fmt(d.result.amount)+" YAGENT added! · Balance: "+fmt(CS.bal)+" YAGENT"); }
-      else if(a==="stake_all"){ if(CS.bal<1){toast("Your balance is empty, nothing to stake yet.");return;} if(CS.bal<MIN_STAKE){toast("Minimum stake is 4,000,000 YAGENT. Your balance is "+fmt(CS.bal)+" YAGENT.");return;} const amt=CS.bal; await ledger("stake",{amount:amt}); addHist("🔒","Staked",fmt(amt)+" YAGENT","staking"); save(); render(); successPop("Staking Success!", fmt(amt)+" YAGENT staked for 30 days"); }
-      else if(a==="collect"){ if(Math.floor(accrued())<MIN_COLLECT){ toast("Collect available at 10,000 YAGENT. You have earned "+fmt(Math.floor(accrued()))+" YAGENT profit so far."); return; } const d=await ledger("stake_collect"); addHist("💰","Staking profit collected","+"+fmt(d.result.amount)+" YAGENT","staking"); save(); render(); successPop("Profit Collected!", "+"+fmt(d.result.amount)+" YAGENT added to your balance"); }
-      else if(a==="unstake"){ const d=await ledger("unstake"); addHist("🔓","Unstaked",fmt(d.result.amount)+" YAGENT","staking"); save(); render(); toast(d.message); }
+      if(a==="claim"){ const d=await ledger("welcome"); addHist("🎁","Welcome bonus","+2,000,000 YAGENT","staking"); save(); render(); rewardPop({title:"Welcome Bonus!", amount:2000000, source:"Welcome Bonus", sub:"Balance: "+fmt(CS.bal)+" YAGENT"}); }
+      else if(a==="claim_age"){ const d=await ledger("age"); addHist("🎂","Telegram age reward","+"+fmt(d.result.amount)+" YAGENT","staking"); save(); render(); rewardPop({title:"Age Reward Claimed!", amount:d.result.amount, source:"Telegram Age", sub:"Balance: "+fmt(CS.bal)+" YAGENT"}); }
+      else if(a==="stake_all"){ if(CS.bal<1){toastErr("Your balance is empty, nothing to stake yet.");return;} if(CS.bal<MIN_STAKE){toastErr("Minimum stake is 4,000,000 YAGENT. Your balance is "+fmt(CS.bal)+" YAGENT.");return;} const amt=CS.bal; await ledger("stake",{amount:amt}); addHist("🔒","Staked",fmt(amt)+" YAGENT","staking"); save(); render(); rewardPop({title:"Staking Success!", amount:amt, amountLabel:"Staked", kind:"info", source:"Staking", sub:fmt(amt)+" YAGENT staked for 30 days"}); }
+      else if(a==="collect"){ if(Math.floor(accrued())<MIN_COLLECT){ toastErr("Collect available at 10,000 YAGENT. You have earned "+fmt(Math.floor(accrued()))+" YAGENT profit so far."); return; } const d=await ledger("stake_collect"); addHist("💰","Staking profit collected","+"+fmt(d.result.amount)+" YAGENT","staking"); save(); render(); rewardPop({title:"Profit Collected!", amount:d.result.amount, source:"Staking Profit", sub:"Balance: "+fmt(CS.bal)+" YAGENT"}); }
+      else if(a==="unstake"){ const d=await ledger("unstake"); addHist("🔓","Unstaked",fmt(d.result.amount)+" YAGENT","staking"); save(); render(); rewardPop({title:"Unstaked!", amount:d.result.amount, source:"Unstake", sub:"Balance: "+fmt(CS.bal)+" YAGENT"}); }
     }catch(e){}
   };
   const track=document.getElementById("slide-track");
@@ -1827,7 +1900,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   function spinsLeft(){ return Math.max(0,spinsEarned()-(CS&&CS.spins_used||0)); }
   async function spin(){
     if(!CS||spinning) return;
-    if (spinsLeft()<=0){ toast("Invite 2 friends to earn another spin!"); return; }
+    if (spinsLeft()<=0){ toastErr("Invite 2 friends to earn another spin!"); return; }
     spinning=true; document.getElementById("spinbtn").disabled=true;
     let d;
     try{ d=await ledger("spin",{},{deferState:true}); }
@@ -1840,7 +1913,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       spinning=false;
       const tile=track.children[target]; if(tile) tile.classList.add("win");
       applyServerState(d.state); addHist("🎡","Lucky Spin","+"+fmt(prize)+" YAGENT","staking"); save(); render();
-      successPop("You Won!", "+"+label+" YAGENT added to your balance");
+      rewardPop({title:"You Won!", amount:prize, source:"Lucky Spin", sub:"Balance: "+fmt(CS.bal)+" YAGENT"});
     }, 4600);
   }
   document.getElementById("spinbtn").onclick=spin;
@@ -1850,7 +1923,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   document.getElementById("tapbtn").onclick=function(){
     if(!CS||!ledgerReady) return;
     resetTapIfNewDay();
-    if ((CS.tap_earned||0)+pendingTaps>=10000){ toast("Tap limit reached: 10,000 YAGENT"); return; }
+    if ((CS.tap_earned||0)+pendingTaps>=10000){ toastErr("Tap limit reached: 10,000 YAGENT"); return; }
     pendingTaps+=1;
     const te=(CS.tap_earned||0)+pendingTaps;
     document.getElementById("tapcount").textContent=fmt(te)+" / 10,000 YAGENT";
@@ -1865,8 +1938,8 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   };
   window.mineCollect = async function(){
     if(!CS) return;
-    if(Math.floor(mineAccrued())<MIN_COLLECT){ toast("Collect available at 10,000 YAGENT. You have mined "+fmt(Math.floor(mineAccrued()))+" YAGENT so far."); return; }
-    try{ const d=await ledger("mining_collect"); addHist("⛏️","Mining collected","+"+fmt(d.result.amount)+" YAGENT","mining"); save(); render(); successPop("Mining Collected!", "+"+fmt(d.result.amount)+" YAGENT added to your balance"); }catch(e){}
+    if(Math.floor(mineAccrued())<MIN_COLLECT){ toastErr("Collect available at 10,000 YAGENT. You have mined "+fmt(Math.floor(mineAccrued()))+" YAGENT so far."); return; }
+    try{ const d=await ledger("mining_collect"); addHist("⛏️","Mining collected","+"+fmt(d.result.amount)+" YAGENT","mining"); save(); render(); rewardPop({title:"Mining Collected!", amount:d.result.amount, source:"Mining", sub:"Balance: "+fmt(CS.bal)+" YAGENT"}); }catch(e){}
   };
   const JETTON_MASTER = "EQDBFN--g9q7DbMAtg7vkUKnkMDXXKR8RRjr8PSXv8SU4TeN"; // YAGENT Jetton master address on TON — fill in after creating the Jetton at minter.ton.org
   const TON_RECIPIENT = "UQC3w7H74maV3aDvxIhD3DVLuPM1FTtqNUb2zyeAUiZ5gsRp";
@@ -1944,7 +2017,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       const d=await ledger("nft_burn",{tier:key});
       closeBurnConfirm();
       addHist("🔥",t.name+" NFT burned","+"+fmt(d.result.amount)+" YAGENT","nft"); save(); render();
-      successPop("NFT Burned!", "+"+fmt(d.result.amount)+" YAGENT added to your balance");
+      rewardPop({title:"NFT Burned!", amount:d.result.amount, source:"NFT Burn", sub:"Balance: "+fmt(CS.bal)+" YAGENT"});
     }catch(e){}
     finally{ burnBusy=false; if(btn){ btn.disabled=false; btn.textContent="🔥 Confirm burn"; } }
   };
@@ -1963,7 +2036,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     addHist("🎴",tier.name+" NFT draw","Burn for "+fmt(tier.prize)+" YAGENT","nft"); save(); render();
     if(r) r.innerHTML='<div onclick="zoomNft(\''+tier.img+'\')"><img class="nft-reveal" src="'+tier.img+'" alt="'+tier.name+' NFT"></div><div style="font-weight:800;margin-top:6px">'+tier.name+' NFT · Burn for '+fmt(tier.prize)+' YAGENT</div>';
     if(b) b.disabled=false;
-    successPop(tier.name+" NFT!", "Burn it to get "+fmt(tier.prize)+" YAGENT");
+    rewardPop({title:tier.name+" NFT!", amount:tier.prize, amountLabel:"Burn value", kind:"info", source:"NFT Draw", sub:"Burn it to get "+fmt(tier.prize)+" YAGENT"});
   }
   let selectedWithdraw="";
   window.openWithdraw=function(){
@@ -1979,7 +2052,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   };
   window.selectWithdraw=function(key){ selectedWithdraw=key; const p=document.getElementById("withdraw-panel"); if(p) p.style.display="none"; openWithdraw(); };
   window.confirmWithdraw=function(){
-    if(!selectedWithdraw){ toast("Select an NFT first"); return; }
+    if(!selectedWithdraw){ toastErr("Select an NFT first"); return; }
     const t=NFT_TIERS.find(x=>x.key===selectedWithdraw);
     toast((t?t.name:"NFT")+" withdraw: Coming Soon");
   };
@@ -2014,7 +2087,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       if(!txHash){ toast("Payment sent, but verification is pending. Do not pay again; contact support with your wallet."); return; }
       const d=await ledger("hash_buy",{pack:hp,txHash:txHash});
       addHist("🛒","Hash power +"+d.result.hp+" GH/s",price+" GRAM","purchase"); save(); render();
-      successPop("Hash Power Added!", "+"+d.result.hp+" GH/s"+(d.result.bonus? " (incl. +"+d.result.bonus+" bonus)" : "")+" · +"+fmt(d.result.earn)+" YAGENT/day for "+d.result.days+" days");
+      rewardPop({title:"Hash Power Added!", amount:d.result.hp, amountUnit:"GH/s", kind:"info", source:"Hash Power", sub:"+"+fmt(d.result.earn)+" YAGENT/day for "+d.result.days+" days"+(d.result.bonus? " (incl. +"+d.result.bonus+" bonus)" : "")});
     }catch(e){ if(e&&e.message&&e.message!=="ledger_error") toast("GRAM payment cancelled or failed"); }
   };
   window.openSwap = function(){
@@ -2034,8 +2107,8 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   window.doSwap = async function(){
     if(!CS) return;
     const v=Math.floor(parseFloat(document.getElementById("swap-in").value)||0);
-    if (v<1){ toast("Enter a YAGENT amount to swap"); return; }
-    if (v>CS.bal){ toast("Insufficient YAGENT balance"); return; }
+    if (v<1){ toastErr("Enter a YAGENT amount to swap"); return; }
+    if (v>CS.bal){ toastErr("Insufficient YAGENT balance"); return; }
     try{
       const d=await ledger("swap",{amount:v});
       document.getElementById("swap-bal").textContent = fmt(CS.bal)+" YAGENT";
@@ -2090,13 +2163,13 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     const to=document.getElementById("transfer-to").value.trim().replace(/^@/,"");
     const amtRaw=document.getElementById("transfer-amt").value.trim();
     const amt=Number(amtRaw);
-    if (!to){ toast("Enter the recipient's @username"); return; }
-    if (!amtRaw || !Number.isInteger(amt) || amt<1){ toast("Enter a whole YAGENT amount to send"); return; }
-    if (amt>CS.bal){ toast("Insufficient YAGENT balance"); return; }
+    if (!to){ toastErr("Enter the recipient's @username"); return; }
+    if (!amtRaw || !Number.isInteger(amt) || amt<1){ toastErr("Enter a whole YAGENT amount to send"); return; }
+    if (amt>CS.bal){ toastErr("Insufficient YAGENT balance"); return; }
     let d;
     try{ d=await ledger("transfer_preview",{username:to}); }
     catch(e){ return; }
-    if (d.result.is_self){ toast("You cannot send YAGENT to yourself"); return; }
+    if (d.result.is_self){ toastErr("You cannot send YAGENT to yourself"); return; }
     pendingTransfer={username:d.result.username, agent_id:d.result.agent_id, amount:amt};
     document.getElementById("transfer-confirm-to").textContent="@"+d.result.username;
     document.getElementById("transfer-confirm-agent").textContent=d.result.agent_id||"—";
@@ -2121,7 +2194,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       pendingTransfer=null;
       addHist("✈️","Sent "+fmt(amount)+" YAGENT to @"+username,"-"+fmt(amount)+" YAGENT","transfer");
       save(); render();
-      successPop("Sent!", fmt(amount)+" YAGENT sent to @"+username+" · Balance: "+fmt(CS.bal)+" YAGENT");
+      rewardPop({title:"Sent!", amount:amount, kind:"send", source:"Sent to @"+username, sub:"Balance: "+fmt(CS.bal)+" YAGENT"});
     }catch(e){
       /* ledger() already toasted the server error; keep the dialog open
          so the user can fix the amount or recipient and retry. */
@@ -2144,11 +2217,11 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   window.closeInsufficient = function(){ document.getElementById("insufficient-modal").classList.remove("open"); };
   window.withdrawYagent = async function(){
     const addr=document.getElementById("send-addr").value.trim();
-    if (!/^(UQ|EQ)[A-Za-z0-9_-]{46}$/.test(addr)){ toast("Enter a valid UQ/EQ GRAM address"); return; }
+    if (!/^(UQ|EQ)[A-Za-z0-9_-]{46}$/.test(addr)){ toastErr("Enter a valid UQ/EQ GRAM address"); return; }
     const amtRaw=document.getElementById("send-amt").value.trim();
     const amt=Number(amtRaw);
-    if (!amtRaw || !Number.isInteger(amt) || amt<1){ toast("Enter a whole YAGENT amount"); return; }
-    if (amt<10000000){ toast("Minimum withdraw is 10,000,000 YAGENT"); return; }
+    if (!amtRaw || !Number.isInteger(amt) || amt<1){ toastErr("Enter a whole YAGENT amount"); return; }
+    if (amt<10000000){ toastErr("Minimum withdraw is 10,000,000 YAGENT"); return; }
     if (amt>S.bal){ showInsufficientBalance(amt); return; }
     let d;
     try{ d=await ledger("withdraw_reserve",{wallet:addr,amount:amt},{quietErrors:["insufficient"]}); }
@@ -2295,8 +2368,7 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       claimDone=true; claimBusy=false;
       clearClaimParams();
       refreshClaim();
-      successPop("✅ Withdraw Sent", fmt(claimInfo.amount)+" YAGENT — your withdrawal request has been sent.");
-      toast("✅ Withdraw sent — check your wallet in a moment");
+      rewardPop({title:"Withdraw Sent", amount:claimInfo.amount, amountLabel:"Withdraw requested", kind:"info", source:"Withdraw", sub:"Your withdrawal request has been sent."});
       setTimeout(refreshJettonBalance, 8000);
     }catch(e){
       claimBusy=false;
@@ -2319,10 +2391,10 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   window.stakeAmt = async function(){
     if(!CS) return;
     const amt=Math.floor(parseFloat(document.getElementById("stake-amt").value)||0);
-    if (amt<1){ toast("Enter a YAGENT amount to stake"); return; }
-    if (amt<MIN_STAKE){ toast("Minimum stake is 4,000,000 YAGENT"); return; }
-    if (amt>CS.bal+Math.floor(accrued())){ toast("Insufficient YAGENT balance"); return; }
-    try{ await ledger("stake",{amount:amt}); addHist("🔒","Staked",fmt(amt)+" YAGENT","staking"); save(); render(); successPop("Staking Success!", fmt(amt)+" YAGENT staked for 30 days"); }catch(e){}
+    if (amt<1){ toastErr("Enter a YAGENT amount to stake"); return; }
+    if (amt<MIN_STAKE){ toastErr("Minimum stake is 4,000,000 YAGENT"); return; }
+    if (amt>CS.bal+Math.floor(accrued())){ toastErr("Insufficient YAGENT balance"); return; }
+    try{ await ledger("stake",{amount:amt}); addHist("🔒","Staked",fmt(amt)+" YAGENT","staking"); save(); render(); rewardPop({title:"Staking Success!", amount:amt, amountLabel:"Staked", kind:"info", source:"Staking", sub:fmt(amt)+" YAGENT staked for 30 days"}); }catch(e){}
   };
   store.get("state_v1", async v=>{
     let oldHist=[];

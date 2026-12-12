@@ -11,6 +11,7 @@ const MIN_WITHDRAW = 10000000;
 const MIN_COLLECT = 10000;
 const MIN_STAKE = 4000000;
 const MIN_SEND = 10000000;
+const CARD_MAX_PNG_BYTES = 2000000;
 const RESERVATION_TTL = 3600;
 /* Claim-signer public key (same keypair the bot signs withdraw claims with).
    The bot signs migration / internal-credit / reservation-consume payloads
@@ -120,6 +121,17 @@ async function ensureSchema(client) {
     await client.query(`ALTER TABLE ledger_users ADD COLUMN IF NOT EXISTS username TEXT`);
     await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS ledger_users_username_uidx
       ON ledger_users(lower(username)) WHERE username IS NOT NULL`);
+    /* Hosted Agent ID card image: the PNG is rendered client-side (canvas),
+       uploaded once per user, and served back as a real https URL from
+       /api/card. Telegram Android webviews show no Save menu for blob:
+       images and their DownloadManager cannot fetch blob: URLs at all, so
+       a real URL is what makes the card actually saveable on a phone. The
+       code is stable per user so the URL stays valid after re-uploads. */
+    await client.query(`CREATE TABLE IF NOT EXISTS agent_cards(
+      telegram_id BIGINT PRIMARY KEY,
+      code TEXT UNIQUE NOT NULL,
+      png BYTEA NOT NULL,
+      updated_at BIGINT NOT NULL)`);
   })();
   if (!deps.pool) schemaReady = run;
   return run;
@@ -496,7 +508,7 @@ async function handle(body) {
   const idem=String((body&&body.idempotencyKey)||"");
   /* Username reads/writes are profile settings, not ledger movements: no
      idempotency entry is recorded for them. */
-  const plain=["state","username_check","set_username","transfer_preview"].includes(action);
+  const plain=["state","username_check","set_username","transfer_preview","card_upload"].includes(action);
   if (!plain && !/^[A-Za-z0-9_-]{8,128}$/.test(idem))
     throw httpErr(400,"bad_idempotency_key","Missing request key. Try again.");
   const client=await getPool().connect();
@@ -614,6 +626,31 @@ async function handle(body) {
       await reload();
       result={username:u.username||v.name,created:true};
       message=`🎉 Congratulations! Your Agent ID card is ready, @${result.username}.`;
+    } else if (action==="card_upload") {
+      /* Host the rendered Agent ID card PNG so it has a real https URL.
+         The client canvas is the only source of the image; the server only
+         checks that it really is a PNG of sane size. The code is issued
+         once per user and kept on re-upload, so a shared/saved link keeps
+         working after the card is re-rendered (tier change, new photo). */
+      if (!u.username)
+        throw httpErr(409,"no_username","Choose your username first to create your card.");
+      const du=String(body.image||"");
+      const m=/^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(du);
+      if (!m) throw httpErr(400,"bad_image","Upload a PNG image of your card.");
+      const png=Buffer.from(m[1],"base64");
+      if (png.length<10000 || png.length>CARD_MAX_PNG_BYTES)
+        throw httpErr(400,"bad_image","That card image is not a valid size. Try again.");
+      if (!(png[0]===0x89 && png[1]===0x50 && png[2]===0x4E && png[3]===0x47))
+        throw httpErr(400,"bad_image","That file is not a PNG image.");
+      const prev=(await client.query(
+        "SELECT code FROM agent_cards WHERE telegram_id=$1",[uid])).rows[0];
+      const code=prev?prev.code:crypto.randomBytes(9).toString("hex");
+      await client.query(
+        `INSERT INTO agent_cards(telegram_id,code,png,updated_at) VALUES($1,$2,$3,$4)
+         ON CONFLICT (telegram_id) DO UPDATE SET png=EXCLUDED.png, updated_at=EXCLUDED.updated_at`,
+        [uid,code,png,now]);
+      result={code,url:"/api/card?code="+code};
+      message="Card hosted.";
     } else if (action==="welcome") {
       if (u.welcome_claimed) throw httpErr(409,"already_claimed","Welcome bonus already claimed.");
       if (!(await checkChannel(uid))) throw httpErr(403,"join_channel","Join the channel first, then claim the bonus.");
@@ -868,5 +905,5 @@ module.exports = async (req,res) => {
       message:status>=500&&!e.code?"Server ledger error. Try again later.":e.message});
   }
 };
-module.exports._test={validateInitData,validateTelegramLogin,issueWebSession,validateWebSession,spinPrize,nftTier,ageYears,ageReward,miningAccrued,stakeAccrued,publicState,handle,verifyPayment,verifySigner,validWallet,agentIdOf,checkUsernameFormat,MIN_STAKE,MIN_COLLECT,MIN_WITHDRAW,MIN_SEND,
+module.exports._test={validateInitData,validateTelegramLogin,issueWebSession,validateWebSession,spinPrize,nftTier,ageYears,ageReward,miningAccrued,stakeAccrued,publicState,handle,verifyPayment,verifySigner,validWallet,agentIdOf,checkUsernameFormat,MIN_STAKE,MIN_COLLECT,MIN_WITHDRAW,MIN_SEND,CARD_MAX_PNG_BYTES,
   setDeps(d){deps=d||{};},config};

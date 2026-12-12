@@ -1,5 +1,6 @@
 "use strict";
 const test=require("node:test"), assert=require("node:assert"), crypto=require("crypto");
+const fs=require("node:fs"), path=require("node:path");
 process.env.BOT_TOKEN="test-token";
 process.env.DATABASE_URL="postgres://example.invalid/db";
 const ledger=require("../api/ledger.js");
@@ -30,6 +31,15 @@ class FakeClient{
       const rows=[...d.entries.values()].filter(e=>e.type==="transfer_in"&&e.telegram_id===params[0])
         .slice(-20).reverse().map(e=>({idempotency_key:e.key,amount:e.amount,meta:e.meta,created_at:e.created_at}));
       return {rows};
+    }
+    if(sql.includes("SELECT code FROM agent_cards")){
+      const c=d.cards&&d.cards.get(params[0]);
+      return {rows:c?[{code:c.code}]:[]};
+    }
+    if(sql.includes("INSERT INTO agent_cards")){
+      if(!d.cards) d.cards=new Map();
+      d.cards.set(params[0],{code:params[1],png:params[2]});
+      return {rows:[],rowCount:1};
     }
     if(sql.includes("INSERT INTO ledger_users")){
       let u=d.users&&d.users.get(params[0]);
@@ -86,6 +96,7 @@ class FakeClient{
         if(!u.agent_no) u.agent_no=(d.seq=(d.seq||0)+1);
         return {rows:[{agent_no:u.agent_no}],rowCount:1};
       }
+      if(sql.includes("SET username=$2")){ u.username=params[1]; }
       if(sql.includes("welcome_claimed=TRUE")){u.balance+=params[1];u.welcome_claimed=true;}
       else if(sql.includes("age_claimed=TRUE")){u.balance+=params[1];u.age_claimed=true;}
       else if(sql.includes("last_mining_collect=$3")){u.balance+=params[1];u.last_mining_collect=params[2];}
@@ -123,7 +134,7 @@ function signPayload(domain,obj){
   return {payload:b64,sig};
 }
 function setup(opts={}){
-  const db={user:null,users:new Map(),entries:new Map(),payments:new Set(),reservations:new Map()};
+  const db={user:null,users:new Map(),entries:new Map(),payments:new Set(),reservations:new Map(),cards:new Map()};
   T.setDeps({signerPubkeyHex:signerPubHex,pool:{connect:async()=>new FakeClient(db)},
     telegramCall:async()=>({ok:true,result:{status:opts.member===false?"left":"member"}}),
     random:()=>opts.random??0, nowMs:()=>NOW*1000,
@@ -363,4 +374,23 @@ test("web login widget auth + session shares ledger",async()=>{
   assert.throws(()=>T.validateWebSession(login.webSession+"x","test-token",NOW),/session expired/);
   const st=await T.handle({action:"state",webSession:login.webSession});
   assert.equal(st.state.bal,db.user.balance);
+});
+test("card_upload hosts the Agent ID PNG at a stable real URL",async()=>{
+  const db=setup(); await call("state");
+  // No username yet: the card does not exist, so no upload is allowed.
+  const png=fs.readFileSync(path.join(__dirname,"../agent-id-example.png"));
+  const du="data:image/png;base64,"+png.toString("base64");
+  assert.ok(png.length>T.CARD_MAX_PNG_BYTES/4,"example PNG is realistically large");
+  await assert.rejects(()=>call("card_upload",{image:du}),/Choose your username/);
+  await call("set_username",{username:"cardtester"});
+  const a=await call("card_upload",{image:du});
+  assert.match(a.result.url,/^\/api\/card\?code=[0-9a-f]{18}$/,"hosted URL with 18-hex code");
+  assert.equal(db.cards.get(123).png.length,png.length,"PNG bytes stored");
+  // Re-upload keeps the same code (old links keep working) and replaces bytes.
+  const b=await call("card_upload",{image:du});
+  assert.equal(b.result.code,a.result.code,"code stable across re-uploads");
+  // Not a PNG, and an oversized payload, are both refused.
+  await assert.rejects(()=>call("card_upload",{image:"data:image/png;base64,"+Buffer.from("hello world, not a png at all, padding padding").toString("base64")}),/not a PNG|valid size/);
+  await assert.rejects(()=>call("card_upload",{image:"data:image/png;base64,"+Buffer.alloc(T.CARD_MAX_PNG_BYTES+1).toString("base64")}),/valid size/);
+  await assert.rejects(()=>call("card_upload",{image:"not-a-data-url"}),/PNG image/);
 });

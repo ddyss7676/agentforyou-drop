@@ -237,7 +237,7 @@
   .hist-filters{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:4px;-webkit-overflow-scrolling:touch}
   .hist-filters button{flex:none;border:1px solid #f59e0b;background:#fffbeb;color:#92400e;border-radius:999px;padding:7px 12px;font-size:12px;font-weight:700}
   .hist-filters button.act{background:linear-gradient(90deg,#f59e0b,#f97316);color:#fff;border-color:#f97316}
-  .modal{position:fixed;inset:0;background:#00000088;display:none;align-items:center;justify-content:center;z-index:60;padding:16px}
+  .modal{position:fixed;inset:0;background:#00000088;display:none;align-items:center;justify-content:center;z-index:60;padding:16px;overflow-y:auto}
   .modal.open{display:flex}
   .modal-card{background:#fff;color:#1f2937;border-radius:22px;padding:18px;width:100%;max-width:380px;box-shadow:0 18px 40px #00000033}
   .swap-in{width:100%;padding:12px;border:1px solid #fde68a;border-radius:14px;font-size:16px;box-sizing:border-box}
@@ -736,23 +736,6 @@
       <div class="agent-actions" id="agent-actions">
         <button class="btn btn-ico" id="agent-download" onclick="downloadAgentCard()" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Download</button>
         <button class="btn ghost btn-ico" id="agent-share" onclick="shareAgentCard()" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></svg> Share</button>
-      </div>
-      <!-- Save viewer: Telegram webviews ignore blob-URL anchor downloads,
-           so the reliable way to save the card there is long-pressing the
-           image itself. The viewer shows the real PNG (not a placeholder)
-           with that instruction, a "Try download" attempt and a copy-link
-           fallback. -->
-      <div class="modal" id="agent-save-modal" role="dialog" aria-modal="true" aria-labelledby="agent-save-title" onclick="if(event.target===this)closeAgentSaveViewer()">
-        <div class="modal-card">
-          <div style="font-size:18px;font-weight:800" id="agent-save-title">Save your card</div>
-          <img id="agent-save-img" alt="Your YAGENT Agent ID card" style="width:100%;border-radius:14px;margin-top:12px;display:block">
-          <div class="muted" style="font-size:13px;line-height:1.5;margin-top:10px">Press and hold the image, then choose <b>Save image</b> or <b>Download image</b>. It saves as a PNG.</div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px">
-            <button class="btn" id="agent-save-try" onclick="agentSaveTryDownload()">Try download</button>
-            <button class="btn ghost" id="agent-save-copy" onclick="agentSaveCopyRef()">Copy referral link</button>
-          </div>
-          <button class="btn ghost" style="width:100%;margin-top:10px" onclick="closeAgentSaveViewer()">Close</button>
-        </div>
       </div>
     </div>
     <div class="card agent-username" id="agent-username-card" style="display:none">
@@ -1812,13 +1795,25 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   }
   /* ===== Download / Share the Agent ID card =====
      Why the old buttons were unreliable, and what changed:
-     - The old Download did a programmatic anchor click on a blob URL and
-       then toasted "downloaded" no matter what. Telegram webviews
+     - The first Download did a programmatic anchor click on a blob URL
+       and then toasted "downloaded" no matter what. Telegram webviews
        (Android + iOS) ignore blob-URL anchor downloads, so users got a
-       success message and no file. Now: outside Telegram the anchor
-       download still runs, but inside Telegram the card opens in a
-       full-screen save viewer where a long-press on the image saves it —
-       the one gesture webviews reliably support.
+       success message and no file.
+     - The save viewer then relied on long-press, but TWO things still
+       broke it: (1) a document-level contextmenu handler called
+       preventDefault() on EVERY image — including the viewer image — so
+       the native long-press Save menu never appeared; (2) the viewer
+       image was a blob: URL, which Android's DownloadManager cannot
+       fetch even when a Save menu does appear. Both are fixed now: the
+       viewer image is exempt from the contextmenu block, and the card is
+       uploaded once to the server so it has a real https URL
+       (/api/card?code=…) that any browser or Telegram can save.
+     - Inside Telegram, Download now tries Telegram's own download API
+       (tg.downloadFile, Bot API 8.0) with that real URL, then opens the
+       image in the browser (tg.openLink), and only then falls back to
+       the viewer — whose image is the real URL and whose "Open in
+       browser" button does the same. No step ever claims success it
+       did not get.
      - The old Share fell back to the same broken download and swallowed
        its failure. Now the fallbacks are explicit and honest: Telegram
        share sheet with the referral link, else copy the referral link,
@@ -1859,6 +1854,36 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
         }catch(e2){ rej(e2); }
       }
     });
+  }
+  function blobToDataURL(blob){
+    return new Promise((res,rej)=>{
+      const r=new FileReader();
+      r.onload=()=>res(r.result);
+      r.onerror=()=>rej(r.error||new Error("read failed"));
+      r.readAsDataURL(blob);
+    });
+  }
+  /* Hosted card URL: upload the rendered PNG once per card content
+     (agentSig) and cache the real https URL. A re-render (tier change,
+     new photo) re-uploads; the per-user code stays the same, so an old
+     link keeps working. Returns null on failure — callers fall back to
+     the local blob: viewer instead of failing. */
+  let agentHostedCache={sig:"",url:"",promise:null};
+  async function agentCardHostedUrl(){
+    const sig=agentSig||"";
+    if(agentHostedCache.sig===sig && agentHostedCache.url) return agentHostedCache.url;
+    if(agentHostedCache.promise) return agentHostedCache.promise;
+    agentHostedCache.promise=(async()=>{
+      const png=await agentCardPng();
+      const du=png.url && png.url.indexOf("data:")===0 ? png.url : await blobToDataURL(png.blob);
+      const d=await ledger("card_upload",{image:du},{deferState:true});
+      const u=d.result&&d.result.url ? (location.origin+d.result.url) : null;
+      if(!u) throw new Error("no hosted url");
+      agentHostedCache={sig:sig,url:u,promise:null};
+      return u;
+    })();
+    try{ return await agentHostedCache.promise; }
+    catch(e){ agentHostedCache={sig:"",url:"",promise:null}; return null; }
   }
   function ensureAgentCardReady(){
     if(agentCardReady) return Promise.resolve();
@@ -1928,6 +1953,20 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
     if(ok) toast("Referral link copied");
     else toastErr("Could not copy the link — long-press it in your profile instead.");
   };
+  window.agentSaveOpenBrowser=async function(){
+    if(agentBusy) return;
+    if(!CS||!CS.username){ toastErr("Create your username first to get your card."); return; }
+    agentBusy=true; setAgentButtons();
+    try{
+      await ensureAgentCardReady();
+      const hosted=await agentCardHostedUrl();
+      if(!hosted){ toastErr("Could not open your card right now. Long-press the image to save it."); return; }
+      if(IN_TG && tg && tg.openLink) tg.openLink(hosted);
+      else window.open(hosted,"_blank");
+      toast("Opening your card in your browser — save it there");
+    }catch(e){ toastErr("Could not open your card. Try again in a moment."); }
+    finally{ agentBusy=false; setAgentButtons(); }
+  };
   window.downloadAgentCard=async function(){
     if(agentBusy) return;
     if(!CS||!CS.username){ toastErr("Create your username first to get your card."); return; }
@@ -1936,10 +1975,27 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       await ensureAgentCardReady();
       const png=await agentCardPng();
       if(IN_TG){
-        /* Anchor downloads are ignored by Telegram webviews: show the
-           image full-screen so a long-press saves it. */
+        /* First try a real save: the card is hosted at a real https URL,
+           so Telegram's own download API can fetch it (blob: URLs cannot
+           be saved by a webview at all). Next best is opening that URL
+           in the browser, where long-press/download works normally.
+           The viewer is the last resort — and its image is the hosted
+           URL now, not a blob:, so a long-press Save there can work. */
+        const hosted=await agentCardHostedUrl();
+        if(hosted && tg && typeof tg.downloadFile==="function"){
+          try{ tg.downloadFile({url:hosted,file_name:agentFileName()});
+            toast("Saving your card…"); return; }catch(e){ /* fall through */ }
+        }
+        if(hosted){
+          if(tg && tg.openLink){ tg.openLink(hosted);
+            toast("Opening your card in your browser — save it there"); return; }
+          /* No toast here: the viewer itself carries the long-press
+             instruction, and a toast would sit on top of its Close
+             button for a few seconds (it is fixed at the bottom). */
+          openAgentSaveViewer(hosted);
+          return;
+        }
         openAgentSaveViewer(png.url);
-        toast("Long-press the image to save your card");
       }else{
         tryAnchorDownload(png.blob,agentFileName());
         if(png.url && png.url.indexOf("blob:")===0) setTimeout(()=>URL.revokeObjectURL(png.url),10000);
@@ -1981,8 +2037,9 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
       }
       const copied=await copyText(agentRefLink());
       if(copied){ toast("Referral link copied — share it anywhere"); return; }
+      /* No toast here either: the viewer carries the instruction, and a
+         bottom toast would cover its Close button while it is showing. */
       openAgentSaveViewer(png.url);
-      toast("Sharing is not supported here — long-press the image to save it");
     }catch(e){
       toastErr("Could not share your card. Try Download instead.");
     }finally{
@@ -2124,7 +2181,11 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   }
   document.getElementById("spinbtn").onclick=spin;
   tickTapCd(); setInterval(tickTapCd,1000);
-  document.addEventListener("contextmenu",e=>{ if(e.target && e.target.tagName==="IMG") e.preventDefault(); });
+  /* Long-press Save must work on the Agent ID save-viewer image: the
+     native context menu (Save image / Download image on Android) is the
+     only way a webview offers to save it, so the viewer image is exempt
+     from this block. Every other image in the app stays protected. */
+  document.addEventListener("contextmenu",e=>{ if(e.target && e.target.tagName==="IMG" && !e.target.closest("#agent-save-modal")) e.preventDefault(); });
   document.querySelectorAll("img").forEach(i=>{ i.draggable=false; });
   document.getElementById("tapbtn").onclick=function(){
     if(!CS||!ledgerReady) return;
@@ -2627,5 +2688,28 @@ document.getElementById("shareref").onclick=()=>{ if(!S.ref) return; const u="ht
   });
 })();
 </script>
+<!-- Save viewer: lives at body level on purpose, NOT inside the Agent ID
+     .card. The card has backdrop-filter:blur(10px), which makes it the
+     containing block for fixed-position descendants — when this modal
+     lived inside it, the "fullscreen" viewer was squeezed into the
+     card's ~365px box, its bottom buttons (Close included) fell outside
+     that box and were covered by the page below, so they could not be
+     tapped at all. At body level the fixed inset:0 modal is truly
+     fullscreen. Inside Telegram the card is saved by long-pressing the
+     image (the contextmenu block exempts this image) or via the hosted
+     https URL (tg.downloadFile / Open in browser). -->
+<div class="modal" id="agent-save-modal" role="dialog" aria-modal="true" aria-labelledby="agent-save-title" onclick="if(event.target===this)closeAgentSaveViewer()">
+  <div class="modal-card">
+    <div style="font-size:18px;font-weight:800" id="agent-save-title">Save your card</div>
+    <img id="agent-save-img" alt="Your YAGENT Agent ID card" style="width:100%;border-radius:14px;margin-top:12px;display:block">
+    <div class="muted" style="font-size:13px;line-height:1.5;margin-top:10px">Long-press the image and choose <b>Save image</b>. If no menu appears, tap <b>Open in browser</b> — the card opens as a real image you can save or download there.</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px">
+      <button class="btn" id="agent-save-try" onclick="agentSaveTryDownload()">Try download</button>
+      <button class="btn" id="agent-save-open" onclick="agentSaveOpenBrowser()">Open in browser</button>
+    </div>
+    <button class="btn ghost" id="agent-save-copy" style="width:100%;margin-top:10px" onclick="agentSaveCopyRef()">Copy referral link</button>
+    <button class="btn ghost" style="width:100%;margin-top:10px" onclick="closeAgentSaveViewer()">Close</button>
+  </div>
+</div>
 </body>
 </html>
